@@ -18,7 +18,7 @@ STAND_HEIGHT = 0.74  # înălțimea nominală a bazinului G1 în picioare [m]
 # --- resetare ----------------------------------------------------------------------
 def reset_fallen(
     env: ManagerBasedRLEnv,
-    env_ids: torch.Tensor,
+    env_ids: torch.Tensor | slice,
     stand_prob: float = 0.1,
     drop_height_range: tuple[float, float] = (0.35, 0.50),
     tilt_noise: float = 0.4,
@@ -32,6 +32,8 @@ def reset_fallen(
     ca politica să învețe și să rămână ridicată.
     """
     asset = env.scene[asset_cfg.name]
+    if isinstance(env_ids, slice):  # la primul reset Isaac Lab trimite slice(None) = toate mediile
+        env_ids = torch.arange(env.scene.num_envs, device=asset.device)[env_ids]
     n = len(env_ids)
     if n == 0:
         return
