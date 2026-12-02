@@ -1,0 +1,15 @@
+[    8.0s] EXPLORE -> INVESTIGATE: candidat acoustic la [6. 2.]
+[    8.0s] INVESTIGATE -> CONFIRM: la 0.9 m de candidat
+[   11.1s] CONFIRM -> EXPLORE: respins (scor 0.00)
+[   16.0s] EXPLORE -> INVESTIGATE: candidat acoustic la [11.3  2.1]
+[   29.1s] INVESTIGATE -> CONFIRM: la 1.5 m de candidat
+[   32.1s] CONFIRM -> EXPLORE: VICTIMĂ CONFIRMATĂ #1 la [11.4  2.7] (scor 0.85)
+[   48.0s] EXPLORE -> INVESTIGATE: candidat acoustic la [12.3 12.5]
+[   62.7s] INVESTIGATE -> CONFIRM: la 1.5 m de candidat
+[   65.8s] CONFIRM -> EXPLORE: VICTIMĂ CONFIRMATĂ #2 la [12.2 14. ] (scor 0.86)
+[   80.0s] EXPLORE -> INVESTIGATE: candidat acoustic la [20.6 13.7]
+[  116.2s] INVESTIGATE -> CONFIRM: la 1.5 m de candidat
+[  119.3s] CONFIRM -> EXPLORE: VICTIMĂ CONFIRMATĂ #3 la [20.4 13.4] (scor 0.86)
+[  237.0s] EXPLORE -> RETURN: explorare completă
+[  251.0s] RETURN -> DONE: la ieșire
+victime: 3/3 confirmate | timp misiune 251 s | energie 32.2 Wh | T bobinaj max 57.3 °C | stare finală DONE | timp de calcul 20 s
