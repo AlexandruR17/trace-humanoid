@@ -61,7 +61,7 @@ Valorile finale, mediate pe ultimele ~100 de iterații:
 ### Comenzi folosite
 
 ```bash
-uv run --extra isaacsim isaaclab train --rl_library rsl_rl --task TRACE-G1-MultiMode --headless physics=isaacsim_physx
+uv run --extra isaacsim isaaclab train --rl_library rsl_rl --task TRACE-G1-MultiMode physics=isaacsim_physx
 uv run --extra isaacsim isaaclab play --rl_library rsl_rl --task TRACE-G1-MultiMode --checkpoint latest --num_envs 16 --viz kit physics=isaacsim_physx
 ```
 
