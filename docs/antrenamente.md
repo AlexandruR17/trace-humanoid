@@ -58,6 +58,10 @@ Valorile finale, mediate pe ultimele ~100 de iterații:
 - Eroarea de rotație (ω_z) rămâne relativ mare, ~0.64 rad/s.
 - Deviația standard a acțiunilor nu a scăzut sub 1.39, ceea ce indică faptul că politica încă explorează. Un fine-tuning ar putea lua în calcul o entropie mai mică.
 
+### Verificare vizuală (`play`)
+
+Robotul merge ghemuit pe sub plăcile joase fără să le lovească. **Politica de mers și ghemuire e validată.**
+
 ### Comenzi folosite
 
 ```bash
@@ -66,3 +70,19 @@ uv run --extra isaacsim isaaclab play --rl_library rsl_rl --task TRACE-G1-MultiM
 ```
 
 Checkpoint-urile sunt în `C:\dev\IsaacLab\logs\rsl_rl\trace_g1_multimode\<data_ora>\model_*.pt`. Nu sunt urcate pe GitHub.
+
+---
+
+## A2. TRACE-G1-StandUp (ridicare de jos)
+
+- **Mediu:** `TRACE-G1-StandUp` (`isaac/trace_isaac/tasks/standup`), pe teren plat, cu robotul G1 complet (cu coliziuni pe brațe).
+- **Start:** robotul e lăsat să cadă de la 0.35–0.50 m pe burtă, pe spate sau pe o parte. 10% din medii pornesc în picioare.
+- **Recompense:**
+  - înălțimea bazinului (0 culcat → 1 la 0.74 m), ponderea 2;
+  - bazin vertical, ponderea 1;
+  - trunchi vertical, ponderat cu înălțimea, ponderea 1;
+  - bonus „în picioare” (h > 0.62 m și verticalitate > 0.95), ponderea 2;
+  - penalizare pentru mișcare după ridicare, ponderea −0.5;
+  - penalizările de netezime moștenite de la G1.
+- **Terminări:** doar expirarea timpului (10 s). Contactul trunchiului cu solul e permis.
+- **Rezultate:** urmează.

@@ -18,6 +18,7 @@ Instalarea e „editabilă”: după `git pull` în `trace-humanoid` modificări
 | Task | Ce învață |
 |---|---|
 | `TRACE-G1-MultiMode` | mers în picioare și ghemuit, după comanda de înălțime a bazinului și tavanul din față |
+| `TRACE-G1-StandUp` | ridicare de jos după cădere (de pe burtă, de pe spate sau de pe o parte) |
 
 ### TRACE-G1-MultiMode
 
@@ -44,3 +45,18 @@ uv run --extra isaacsim isaaclab play --rl_library rsl_rl --task TRACE-G1-MultiM
 
 În TensorBoard urmărește în plus `Episode_Reward/track_base_height_exp`, `Metrics/base_height/error_height`
 și `Curriculum/terrain_levels`.
+
+### TRACE-G1-StandUp
+
+Teren plat, robot G1 complet. Robotul pornește căzut în poziții aleatoare și e recompensat pentru
+înălțimea bazinului, pentru poziția verticală a bazinului și a trunchiului, pentru timpul petrecut în picioare
+și pentru nemișcare după ridicare. Contactul cu solul nu mai încheie episodul.
+
+```bat
+uv run --extra isaacsim isaaclab zero_agent --task TRACE-G1-StandUp --num_envs 16 --viz kit physics=isaacsim_physx
+uv run --extra isaacsim isaaclab train --rl_library rsl_rl --task TRACE-G1-StandUp physics=isaacsim_physx
+uv run --extra isaacsim isaaclab play --rl_library rsl_rl --task TRACE-G1-StandUp --checkpoint latest --num_envs 16 --viz kit physics=isaacsim_physx
+```
+
+Metrici de urmărit: `Episode_Reward/standing_bonus` (de la 0 spre ~2 × fracțiunea de timp în picioare)
+și `Episode_Reward/height_progress`. Dacă apare o eroare de memorie PhysX, adaugă `--num_envs 2048`.
