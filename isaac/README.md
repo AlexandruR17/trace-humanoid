@@ -1,9 +1,46 @@
-# Isaac Lab
+# Mediile Isaac Lab ale proiectului TRACE
 
-Aici vor sta mediile Isaac Lab ale proiectului TRACE:
+Pachetul `trace_isaac` se instalează în mediul Isaac Lab (`C:\dev\IsaacLab\.venv`) și își înregistrează
+singur task-urile, deci comenzile `isaaclab train / play / list_envs` le găsesc direct.
 
-- locomoție RL multi-mod (mers / ghemuit / târâre) pentru Unitree G1, cu comandă de înălțime a bazinului
-- teren cu grinzi căzute și plăci prăbușite (tavane joase)
-- model de actuator + model termic + baterie, integrate în simulare
-- scena clădirii prăbușite, camera termică simulată, LiDAR, microfoane
-- generarea de date sintetice pentru detectorul de victime
+## Instalare (o singură dată, din cmd)
+
+```bat
+cd C:\dev\IsaacLab
+uv pip install -e C:\dev\trace-humanoid\isaac
+uv run --extra isaacsim isaaclab list_envs --keyword TRACE
+```
+
+Instalarea e „editabilă”: după `git pull` în `trace-humanoid` modificările se văd imediat, fără reinstalare.
+
+## Task-uri
+
+| Task | Ce învață |
+|---|---|
+| `TRACE-G1-MultiMode` | mers în picioare și ghemuit, după comanda de înălțime a bazinului și tavanul din față |
+
+### TRACE-G1-MultiMode
+
+Pornește de la `Isaac-Velocity-Rough-G1` și adaugă:
+
+- **teren cu tavan jos** (`terrains.py`): o placă prăbușită în formă de inel deasupra unei podele cu moloz.
+  Robotul pornește sub cer liber și trebuie să treacă pe sub placă. Curriculumul coboară placa
+  de la 1.60 m la 1.05 m. 40% din dale sunt cu tavan, restul sunt terenul accidentat standard;
+- **scaner de tavan**: raze în sus din trunchi, pe o grilă de 1.5 × 1.0 m în fața robotului;
+- **comanda `base_height`** (înălțimea bazinului față de sol), limitată după tavanul văzut, la fel ca
+  în planificatorul TRACE (1.00 m liber → 0.52 m, 1.45 m liber → 0.74 m);
+- **recompensa `track_base_height_exp`**. Atingerea tavanului cu trunchiul/capul încheie episodul.
+
+```bat
+:: verificare rapidă a scenei (fără politică)
+uv run --extra isaacsim isaaclab zero_agent --task TRACE-G1-MultiMode --num_envs 16 --viz kit physics=isaacsim_physx
+
+:: antrenament (~3000 iterații)
+uv run --extra isaacsim isaaclab train --rl_library rsl_rl --task TRACE-G1-MultiMode physics=isaacsim_physx
+
+:: vizualizare
+uv run --extra isaacsim isaaclab play --rl_library rsl_rl --task TRACE-G1-MultiMode --checkpoint latest --num_envs 16 --viz kit physics=isaacsim_physx
+```
+
+În TensorBoard urmărește în plus `Episode_Reward/track_base_height_exp`, `Metrics/base_height/error_height`
+și `Curriculum/terrain_levels`.

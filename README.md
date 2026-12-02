@@ -34,7 +34,7 @@ sar/                        # modulele sistemului (Python pur, testate, fără I
 scripts/
   demo_offline.py           # misiunea completă într-o lume 2.5D simplă (fără Isaac)
 tests/                      # teste unitare (pytest)
-isaac/                      # (urmează) mediile Isaac Lab: locomoție multi-mod, scena, senzori
+isaac/                      # mediile Isaac Lab (pachetul trace_isaac): TRACE-G1-MultiMode, vezi isaac/README.md
 results/                    # grafice și jurnale generate
 ```
 

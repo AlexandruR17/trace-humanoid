@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "trace-isaac"
+version = "0.1.0"
+description = "TRACE: medii Isaac Lab pentru umanoidul de căutare și salvare"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+# Isaac Lab 3.0 încarcă automat task-urile înregistrate aici (isaaclab train / play / list_envs)
+[project.entry-points."isaaclab.tasks"]
+trace_isaac = "trace_isaac.tasks"
+
+[tool.setuptools.packages.find]
+include = ["trace_isaac*"]
