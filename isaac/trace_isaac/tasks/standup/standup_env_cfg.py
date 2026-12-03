@@ -1,4 +1,4 @@
-"""TRACE-G1-StandUp: G1 care se ridică de jos după o cădere.
+"""TRACE-G1-StandUp (v2): G1 care se ridică de jos după o cădere.
 
 Pornește de la mediul G1 rough (aceleași acțiuni, actuatori și penalizări de netezime) și schimbă:
   - teren plat, fără comenzi de viteză și fără scaner de înălțime;
@@ -6,17 +6,23 @@ Pornește de la mediul G1 rough (aceleași acțiuni, actuatori și penalizări d
   - resetare în poziție căzută (pe burtă, pe spate sau pe o parte), cu 10% din medii pornind în picioare;
   - contactul trunchiului cu solul NU mai încheie episodul (e chiar necesar pentru ridicare);
   - recompense: înălțimea bazinului, bazin și trunchi verticale, bonus când stă în picioare și nemișcare după ridicare.
+
+v2 (după v1, care „sărea” în picioare în ~1.5 s, cu brațele în poziții ciudate):
+  - limite de cuplu/viteză ca la G1 real (`trace_isaac.robots.G1_REALISTIC_CFG`);
+  - penalizare pe viteza verticală a bazinului peste 0.8 m/s (fără sărituri);
+  - penalizare pe viteza articulațiilor;
+  - după ridicare: brațele și șoldurile trebuie să revină la postura implicită.
 """
 from isaaclab.managers import EventTermCfg as EventTerm
 from isaaclab.managers import RewardTermCfg as RewTerm
 from isaaclab.managers import SceneEntityCfg
 from isaaclab.utils import configclass, replace
 
-from isaaclab_assets import G1_CFG
 
 from isaaclab_tasks.core.velocity import mdp
 from isaaclab_tasks.core.velocity.config.g1.rough_env_cfg import G1Rewards, G1RoughEnvCfg
 
+from ...robots import G1_REALISTIC_CFG
 from . import mdp as su_mdp
 
 
@@ -31,6 +37,23 @@ class StandUpRewards(G1Rewards):
     )
     standing_bonus = RewTerm(func=su_mdp.standing_bonus, weight=2.0)
     standing_still = RewTerm(func=su_mdp.standing_still_l2, weight=-0.5)
+    # v2
+    vertical_overspeed = RewTerm(func=su_mdp.vertical_overspeed_l2, weight=-2.0)
+    joint_vel = RewTerm(func=mdp.joint_vel_l2, weight=-1.0e-4)
+    arm_pose_standing = RewTerm(
+        func=su_mdp.joint_deviation_l1_standing,
+        weight=-0.3,
+        params={
+            "asset_cfg": SceneEntityCfg(
+                "robot", joint_names=[".*_shoulder_.*", ".*_elbow_pitch_joint", ".*_elbow_roll_joint"]
+            )
+        },
+    )
+    leg_pose_standing = RewTerm(
+        func=su_mdp.joint_deviation_l1_standing,
+        weight=-0.3,
+        params={"asset_cfg": SceneEntityCfg("robot", joint_names=[".*_hip_roll_joint", ".*_hip_yaw_joint"])},
+    )
 
 
 @configclass
@@ -45,7 +68,7 @@ class TraceG1StandUpEnvCfg(G1RoughEnvCfg):
         self.scene.terrain.terrain_type = "plane"
         self.scene.terrain.terrain_generator = None
         self.scene.height_scanner = None
-        self.scene.robot = replace(G1_CFG, prim_path="{ENV_REGEX_NS}/Robot")
+        self.scene.robot = replace(G1_REALISTIC_CFG, prim_path="{ENV_REGEX_NS}/Robot")
 
         # fără comenzi de viteză
         self.commands.base_velocity = None

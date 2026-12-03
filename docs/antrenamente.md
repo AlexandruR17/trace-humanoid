@@ -105,3 +105,39 @@ că robotul stă în picioare ~95% din cele 10 s ale episodului. Asta include ș
   și pentru brațe (G1 real: ~25 N·m la brațe, ~90–140 N·m la picioare). Politica poate „sări” în picioare
   folosind forțe imposibile pe robotul real. De verificat în `play`. Pentru transferul sim-to-sim și sim-to-real
   trebuie limite de cuplu realiste (versiunea v2).
+
+### Verificare vizuală (`play`)
+
+![Secvența de ridicare v1, cadre la 0.2 s](../results/standup_v1_secventa.jpg)
+
+Cadrele sunt extrase din înregistrarea `play` la 0.2 s distanță:
+
+- **0.5 s:** resetare, roboții cad;
+- **0.6–1.4 s:** pe sol, se strâng ghem și se rostogolesc;
+- **1.6–2.0 s:** se aruncă în sus cu brațele și picioarele desfăcute, unii fiind scurt în aer (umbra se desprinde de corp);
+- **2.2 s:** toți sunt în picioare.
+
+**Concluzie:** politica funcționează (100% se ridică), dar mișcarea e explozivă și nerealistă (~1.5 s de pe sol în picioare).
+După ridicare, roboții stau cu brațele ridicate în poziții aleatoare și cu picioarele larg depărtate.
+
+---
+
+## A3. TRACE-G1-StandUp v2 (ridicare realistă)
+
+Modificări față de v1:
+
+- limite de cuplu ca la G1 real (`isaac/trace_isaac/robots.py`):
+
+  | Articulații | v1 | v2 |
+  |---|---|---|
+  | Șold pitch/yaw, talie | 300 N·m | 88 N·m |
+  | Șold roll, genunchi | 300 N·m | 139 N·m |
+  | Umăr, cot | 300 N·m | 25 N·m |
+  | Degete | 300 N·m | 5 N·m |
+
+  În plus, limite de viteză de 20–37 rad/s;
+- penalizare pentru viteza verticală a bazinului peste 0.8 m/s, ponderea −2, contra săriturilor;
+- penalizare pentru viteza articulațiilor, ponderea −1e-4;
+- după ridicare, penalizare pentru abaterea brațelor și a șoldurilor (roll/yaw) de la postura implicită, ponderea −0.3 fiecare.
+
+Antrenamentul pornește de la checkpoint-ul v1 (fine-tuning). Rezultatele urmează.

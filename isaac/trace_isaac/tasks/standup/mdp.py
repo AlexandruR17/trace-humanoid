@@ -124,3 +124,22 @@ def standing_still_l2(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = SceneE
     v = asset.data.root_lin_vel_b.torch[:, :2].square().sum(dim=1)
     w = asset.data.root_ang_vel_b.torch.square().sum(dim=1)
     return (v + 0.2 * w) * is_standing(env).float()
+
+
+# --- v2: postură după ridicare și anti-săritură ------------------------------------
+def joint_deviation_l1_standing(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg) -> torch.Tensor:
+    """Abaterea articulațiilor de la poziția implicită, numai după ce robotul e în picioare.
+
+    În timpul ridicării brațele și picioarele sunt libere; după aceea trebuie să revină la postura normală.
+    """
+    asset = env.scene[asset_cfg.name]
+    dev = asset.data.joint_pos.torch[:, asset_cfg.joint_ids] - asset.data.default_joint_pos.torch[:, asset_cfg.joint_ids]
+    return dev.abs().sum(dim=1) * is_standing(env).float()
+
+
+def vertical_overspeed_l2(
+    env: ManagerBasedRLEnv, max_speed: float = 0.8, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")
+) -> torch.Tensor:
+    """Penalizează viteza verticală a bazinului peste `max_speed` [m/s] (în sus sau în jos): fără sărituri."""
+    vz = env.scene[asset_cfg.name].data.root_lin_vel_w.torch[:, 2]
+    return (vz.abs() - max_speed).clamp(min=0.0).square()
