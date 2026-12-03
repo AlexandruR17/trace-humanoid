@@ -140,4 +140,24 @@ Modificări față de v1:
 - penalizare pentru viteza articulațiilor, ponderea −1e-4;
 - după ridicare, penalizare pentru abaterea brațelor și a șoldurilor (roll/yaw) de la postura implicită, ponderea −0.3 fiecare.
 
-Antrenamentul pornește de la checkpoint-ul v1 (fine-tuning). Rezultatele urmează.
+Antrenamentul pornește de la checkpoint-ul v1 (fine-tuning): +1500 iterații (iterațiile 3000–4499),
+2128.8 s (35 min), ~1.26 s per iterație.
+
+### Valori finale (iterația ~4499) față de v1
+
+| Metrică | v1 (it. 2999) | v2 (it. 4499) |
+|---|---:|---:|
+| Recompensă medie | 48.5 | 43.3 (are termeni de penalizare în plus) |
+| height_progress (max 2) | 1.95 | 1.92 |
+| pelvis_upright (max 1) | 0.96 | 0.95 |
+| standing_bonus (max 2) | 1.91 | 1.86, adică ~93% din timp în picioare |
+| vertical_overspeed | – | −0.016, aproape fără sărituri |
+| arm_pose_standing | – | −0.50: abaterea totală a brațelor ~1.7 rad, ~0.14 rad per articulație |
+| leg_pose_standing | – | −0.04 |
+| Deviația std. a acțiunilor | 0.86 | 0.79 |
+
+### Observații
+
+- Cu cuplurile reale (25 N·m la brațe), robotul continuă să se ridice în aproape toate episoadele.
+- Penalizarea pentru viteza verticală e mică, deci politica nu mai sare.
+- Robotul încă stă în picioare ~93% din timp, deci ridicarea rămâne rapidă (sub ~1 s după contactul cu solul). De verificat în `play`.
