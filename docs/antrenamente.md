@@ -85,4 +85,23 @@ Checkpoint-urile sunt în `C:\dev\IsaacLab\logs\rsl_rl\trace_g1_multimode\<data_
   - penalizare pentru mișcare după ridicare, ponderea −0.5;
   - penalizările de netezime moștenite de la G1.
 - **Terminări:** doar expirarea timpului (10 s). Contactul trunchiului cu solul e permis.
-- **Rezultate:** urmează.
+- **Durată:** 3000 de iterații, 4224 s (1 h 10 min), ~1.24 s per iterație, ~79 000 de pași/s.
+
+### Evoluție
+
+| Iterație | Recompensă medie | height_progress (max 2) | pelvis_upright (max 1) | standing_bonus (max 2) | Deviația std. a acțiunilor |
+|---:|---:|---:|---:|---:|---:|
+| 45 | −0.89 | 0.03 | 0.57 | 0.008 | 0.80 |
+| **2999** | **48.47** | **1.95** | **0.96** | **1.91** | **0.86** |
+
+Valorile `Episode_Reward/*` sunt ponderea × media pe durata episodului. `standing_bonus` = 1.91 / 2 înseamnă
+că robotul stă în picioare ~95% din cele 10 s ale episodului. Asta include și căderea de la început.
+
+### Observații
+
+- Politica învață să se ridice din toate pozițiile de start și apoi stă pe loc (`standing_still` ≈ −0.18, mic).
+- **Suspiciune:** 95% din timp în picioare înseamnă că robotul ajunge în picioare în ~0.5 s după ce e lăsat să cadă,
+  ceea ce e nerealist de rapid. Cauza probabilă: actuatorii modelului G1 din Isaac Lab au limita de cuplu de 300 N·m
+  și pentru brațe (G1 real: ~25 N·m la brațe, ~90–140 N·m la picioare). Politica poate „sări” în picioare
+  folosind forțe imposibile pe robotul real. De verificat în `play`. Pentru transferul sim-to-sim și sim-to-real
+  trebuie limite de cuplu realiste (versiunea v2).
