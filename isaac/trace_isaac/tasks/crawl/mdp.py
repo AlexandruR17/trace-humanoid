@@ -1,0 +1,71 @@
+"""Termeni MDP pentru târâre.
+
+Când robotul stă pe burtă, axa x a bazinului (înainte) arată în jos, deci comenzile de viteză obișnuite
+(în cadrul bazinului / cadrul de yaw) nu mai au sens. Folosim un „cadru de târâre”:
+  - înainte = direcția capului = axa z a trunchiului proiectată pe orizontală;
+  - stânga = înainte rotit cu +90° în jurul verticalei.
+Plafonul este virtual (o înălțime maximă): orice punct urmărit al corpului peste el e penalizat.
+"""
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import torch
+
+import isaaclab.utils.math as math_utils
+from isaaclab.managers import SceneEntityCfg
+
+if TYPE_CHECKING:
+    from isaaclab.envs import ManagerBasedRLEnv
+
+HEAD_OFFSET = 0.45  # distanța aproximativă de la originea torso_link până în creștetul capului, de-a lungul axei z [m]
+
+
+def _axis_w(q: torch.Tensor, axis: int) -> torch.Tensor:
+    v = torch.zeros(q.shape[0], 3, device=q.device)
+    v[:, axis] = 1.0
+    return math_utils.quat_apply(q, v)
+
+
+def _torso_quat(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg) -> torch.Tensor:
+    return env.scene[asset_cfg.name].data.body_quat_w.torch[:, asset_cfg.body_ids[0]]
+
+
+def crawl_frame_velocity(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg) -> torch.Tensor:
+    """Viteza bazinului (vx, vy) în cadrul de târâre. asset_cfg.body_names = trunchiul."""
+    asset = env.scene[asset_cfg.name]
+    up = _axis_w(_torso_quat(env, asset_cfg), 2)[:, :2]
+    fwd = up / up.norm(dim=1, keepdim=True).clamp(min=1e-3)
+    left = torch.stack([-fwd[:, 1], fwd[:, 0]], dim=1)
+    v = asset.data.root_lin_vel_w.torch[:, :2]
+    return torch.stack([(v * fwd).sum(dim=1), (v * left).sum(dim=1)], dim=1)
+
+
+def highest_point(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg) -> torch.Tensor:
+    """Cel mai înalt dintre: bazin, originea trunchiului și creștetul capului (estimat), față de sol."""
+    asset = env.scene[asset_cfg.name]
+    ground = env.scene.env_origins[:, 2]
+    torso_pos = asset.data.body_pos_w.torch[:, asset_cfg.body_ids[0]]
+    head = torso_pos + HEAD_OFFSET * _axis_w(_torso_quat(env, asset_cfg), 2)
+    z = torch.stack([asset.data.root_pos_w.torch[:, 2], torso_pos[:, 2], head[:, 2]], dim=1)
+    return z.max(dim=1).values - ground
+
+
+# --- recompense -----------------------------------------------------------------------
+def track_crawl_lin_vel_exp(
+    env: ManagerBasedRLEnv, command_name: str, std: float, asset_cfg: SceneEntityCfg
+) -> torch.Tensor:
+    """exp(-|v_cmd - v|^2 / std^2), cu v în cadrul de târâre."""
+    v = crawl_frame_velocity(env, asset_cfg)
+    err = torch.sum(torch.square(env.command_manager.get_command(command_name)[:, :2] - v), dim=1)
+    return torch.exp(-err / std**2)
+
+
+def ceiling_violation(env: ManagerBasedRLEnv, ceiling: float, asset_cfg: SceneEntityCfg) -> torch.Tensor:
+    """Cât trece cel mai înalt punct al corpului peste plafonul virtual [m] (0 dacă e sub)."""
+    return (highest_point(env, asset_cfg) - ceiling).clamp(min=0.0)
+
+
+def chest_down(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg) -> torch.Tensor:
+    """1 când pieptul (axa x a trunchiului) e orientat în jos, 0 când e orizontal sau în sus."""
+    return (-_axis_w(_torso_quat(env, asset_cfg), 0)[:, 2]).clamp(min=0.0)

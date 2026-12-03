@@ -19,6 +19,7 @@ Instalarea e „editabilă”: după `git pull` în `trace-humanoid` modificări
 |---|---|
 | `TRACE-G1-MultiMode` | mers în picioare și ghemuit, după comanda de înălțime a bazinului și tavanul din față |
 | `TRACE-G1-StandUp` | ridicare de jos după cădere (de pe burtă, de pe spate sau de pe o parte) |
+| `TRACE-G1-Crawl` | târâre pe burtă / în patru labe sub un plafon jos, după comanda de viteză |
 
 ### TRACE-G1-MultiMode
 
@@ -60,3 +61,20 @@ uv run --extra isaacsim isaaclab play --rl_library rsl_rl --task TRACE-G1-StandU
 
 Metrici de urmărit: `Episode_Reward/standing_bonus` (de la 0 spre ~2 × fracțiunea de timp în picioare)
 și `Episode_Reward/height_progress`. Dacă apare o eroare de memorie PhysX, adaugă `--num_envs 2048`.
+
+
+### TRACE-G1-Crawl
+
+Teren plat, robot G1 complet cu limitele reale de cuplu. Robotul pornește căzut pe burtă și trebuie să
+se deplaseze după comanda de viteză (0–0.4 m/s înainte, rotire ±0.5 rad/s) fără să treacă de un
+**plafon virtual la 0.65 m** (verificat pe bazin, trunchi și creștetul capului). Direcția „înainte” e
+direcția capului (axa trunchiului proiectată pe orizontală), nu axa x a bazinului.
+
+```bat
+uv run --extra isaacsim isaaclab zero_agent --task TRACE-G1-Crawl --num_envs 16 --viz kit physics=isaacsim_physx
+uv run --extra isaacsim isaaclab train --rl_library rsl_rl --task TRACE-G1-Crawl physics=isaacsim_physx
+uv run --extra isaacsim isaaclab play --rl_library rsl_rl --task TRACE-G1-Crawl --checkpoint latest --num_envs 16 --viz kit physics=isaacsim_physx
+```
+
+Metrici de urmărit: `Episode_Reward/crawl_lin_vel` (max 1.5), `Episode_Reward/ceiling` (spre 0),
+`Episode_Reward/chest_down` (max 0.5) și `Episode_Reward/track_ang_vel_z_exp` (max 1).

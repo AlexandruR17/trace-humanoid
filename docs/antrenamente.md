@@ -189,3 +189,23 @@ Cadre din clipul de `play` (pas de 0.2 s, după resetarea pe sol):
 | Picioare | foarte depărtate | depărtate, genunchi îndoiți |
 
 Concluzie: v2 arată plauzibil fizic și e acceptată ca politică de ridicare. Postura brațelor poate fi rafinată ulterior (v3: greutate mai mare pe `arm_pose_standing`).
+
+## A4. TRACE-G1-Crawl v1 (târâre sub plafon jos)
+
+Configurare:
+
+- teren plat, robot G1 complet cu cuplurile reale (ca la StandUp v2);
+- pornire căzut pe burtă;
+- comandă de viteză 0–0.4 m/s înainte și rotire ±0.5 rad/s, în „cadrul de târâre” (înainte = direcția capului);
+- plafon virtual la 0.65 m, verificat pe bazin, trunchi și creștetul capului estimat;
+- antrenare de la zero, 3000 de iterații.
+
+| Termen | Greutate | Rol |
+|---|---:|---|
+| crawl_lin_vel | 1.5 | urmărirea vitezei în cadrul de târâre (std 0.25) |
+| track_ang_vel_z_exp | 1.0 | urmărirea vitezei de rotire |
+| ceiling | −4.0 | depășirea plafonului [m] |
+| chest_down | 0.5 | pieptul orientat spre sol |
+| joint_vel, action_rate, dof_acc | mici | netezime |
+
+Rezultate: _de completat după antrenament._
