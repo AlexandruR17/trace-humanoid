@@ -208,4 +208,25 @@ Configurare:
 | chest_down | 0.5 | pieptul orientat spre sol |
 | joint_vel, action_rate, dof_acc | mici | netezime |
 
-Rezultate: _de completat după antrenament._
+### Rezultate
+
+3000 de iterații, 295M pași, 5080 s (1 h 25 min), ~63 000 pași/s.
+
+| Metrică | it. 61 | it. 2999 | Max |
+|---|---:|---:|---:|
+| Recompensă medie | 11.9 | 40.9 | – |
+| crawl_lin_vel | 0.59 | 1.44 | 1.5 |
+| track_ang_vel_z_exp | 0.39 | 0.96 | 1.0 |
+| ceiling | 0.000 | 0.000 | 0 |
+| chest_down | 0.494 | 0.498 | 0.5 |
+| action_rate_l2 | −0.46 | −0.10 | 0 |
+| Deviația std. a acțiunilor | 0.78 | 0.36 | – |
+
+### Observații
+
+- Dacă robotul ar sta nemișcat, `crawl_lin_vel` ar fi ~0.85 și `track_ang_vel_z_exp` ~0.75 (o parte din comenzi sunt zero sau mici).
+- Valorile finale, 0.96 și 0.96 din maxim, arată că urmărește foarte bine atât viteza înainte, cât și rotirea.
+- Plafonul de 0.65 m nu e depășit niciodată, iar pieptul rămâne spre sol.
+- Std-ul acțiunilor a scăzut la 0.36: politica e mult mai deterministă decât la StandUp.
+- `Metrics/base_velocity/error_*` sunt calculate de Isaac Lab în cadrul bazinului, care pe burtă e rotit cu 90°, deci nu sunt relevante aici.
+- Stilul de târâre (pe coate, în patru labe sau alunecare) trebuie verificat în `play`.
