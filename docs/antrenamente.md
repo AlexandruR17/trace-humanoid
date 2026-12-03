@@ -161,3 +161,31 @@ Antrenamentul pornește de la checkpoint-ul v1 (fine-tuning): +1500 iterații (i
 - Cu cuplurile reale (25 N·m la brațe), robotul continuă să se ridice în aproape toate episoadele.
 - Penalizarea pentru viteza verticală e mică, deci politica nu mai sare.
 - Robotul încă stă în picioare ~93% din timp, deci ridicarea rămâne rapidă (sub ~1 s după contactul cu solul). De verificat în `play`.
+
+### Verificare vizuală (`play`)
+
+Cadre din clipul de `play` (pas de 0.2 s, după resetarea pe sol):
+
+![StandUp v2: secvența de ridicare](../results/standup_v2_secventa.jpg)
+
+- 0–0.2 s: robotul e întins pe sol.
+- 0.2–0.8 s: trece în genunchi/șezut și se împinge cu mâinile.
+- 1.0–1.2 s: se ridică printr-o genuflexiune.
+- ~2 s: toți roboții sunt în picioare.
+- Nu se mai vede faza de zbor din v1.
+
+![StandUp v2: postura în picioare](../results/standup_v2_in_picioare.jpg)
+
+- Brațele sunt mai jos decât în v1, dar mulți roboți încă țin un braț întins înainte sau lateral.
+- Picioarele sunt depărtate, cu genunchii îndoiți, iar unii roboți sunt ușor aplecați.
+
+### Comparație v1 → v2 („înainte și după”)
+
+| Aspect | v1 (300 N·m) | v2 (cupluri reale) |
+|---|---|---|
+| Mod de ridicare | ghemuire, apoi săritură explozivă | genunchi, mâini, genuflexiune |
+| Timp sol → în picioare | ~1.5 s, cu fază de zbor | ~2 s, fără zbor |
+| Brațe în picioare | ridicate, poze ciudate | mai jos, dar adesea un braț întins |
+| Picioare | foarte depărtate | depărtate, genunchi îndoiți |
+
+Concluzie: v2 arată plauzibil fizic și e acceptată ca politică de ridicare. Postura brațelor poate fi rafinată ulterior (v3: greutate mai mare pe `arm_pose_standing`).
