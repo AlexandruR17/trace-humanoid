@@ -230,3 +230,27 @@ Configurare:
 - Std-ul acțiunilor a scăzut la 0.36: politica e mult mai deterministă decât la StandUp.
 - `Metrics/base_velocity/error_*` sunt calculate de Isaac Lab în cadrul bazinului, care pe burtă e rotit cu 90°, deci nu sunt relevante aici.
 - Stilul de târâre (pe coate, în patru labe sau alunecare) trebuie verificat în `play`.
+
+### Verificare vizuală (`play`)
+
+![Crawl v1: un robot urmărit 6 s (pas 0.5 s)](../results/crawl_v1_secventa.jpg)
+
+- Robotul **nu se târăște în patru labe**: stă întins pe burtă, cu brațele desfăcute, și **alunecă** împingându-se cu brațele.
+- Un picior e ținut ridicat în aer, probabil ca balans sau pentru a reduce frecarea.
+- Direcția și rotirea sunt urmărite corect, deci recompensele de viteză funcționează.
+- Problema e stilul: trunchiul se freacă de sol, ceea ce pe moloz ar însemna uzură și blocări. Un G1 real nu se poate deplasa așa.
+- Explicație: nicio recompensă nu cerea ca corpul să fie ridicat. Pe un sol plat cu frecare 0.8, alunecarea pe burtă e soluția cea mai simplă.
+
+## A5. TRACE-G1-Crawl v2 (în patru labe)
+
+Modificări față de v1 (restul rămâne la fel):
+
+| Termen nou | Greutate | Rol |
+|---|---:|---|
+| belly_contact | −1.5 | numărul de contacte bazin/trunchi cu solul |
+| torso_lift | 1.0 | înălțimea trunchiului: 0 la 0.15 m (pe sol) → 1 la 0.35 m (în patru labe) |
+| feet_high | −2.0 | gleznele peste 0.30 m [m] |
+
+Antrenare de la zero, 3000 de iterații. Nu am pornit din v1: politica v1 are std 0.36 (explorează puțin) și e blocată în alunecarea pe burtă.
+
+Rezultate: _de completat după antrenament._

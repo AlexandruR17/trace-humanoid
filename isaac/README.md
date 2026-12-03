@@ -78,3 +78,4 @@ uv run --extra isaacsim isaaclab play --rl_library rsl_rl --task TRACE-G1-Crawl 
 
 Metrici de urmărit: `Episode_Reward/crawl_lin_vel` (max 1.5), `Episode_Reward/ceiling` (spre 0),
 `Episode_Reward/chest_down` (max 0.5) și `Episode_Reward/track_ang_vel_z_exp` (max 1).
+În v2 (corpul ridicat, în patru labe) se adaugă `Episode_Reward/torso_lift` (max 1), `belly_contact` și `feet_high` (spre 0).

@@ -69,3 +69,16 @@ def ceiling_violation(env: ManagerBasedRLEnv, ceiling: float, asset_cfg: SceneEn
 def chest_down(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg) -> torch.Tensor:
     """1 când pieptul (axa x a trunchiului) e orientat în jos, 0 când e orizontal sau în sus."""
     return (-_axis_w(_torso_quat(env, asset_cfg), 0)[:, 2]).clamp(min=0.0)
+
+
+# --- v2: corpul ridicat de pe sol (în patru labe), picioarele jos --------------------------
+def torso_lift(env: ManagerBasedRLEnv, low: float, high: float, asset_cfg: SceneEntityCfg) -> torch.Tensor:
+    """0 când trunchiul stă pe sol (h <= low), 1 când e ridicat în patru labe (h >= high); liniar între."""
+    h = env.scene[asset_cfg.name].data.body_pos_w.torch[:, asset_cfg.body_ids[0], 2] - env.scene.env_origins[:, 2]
+    return ((h - low) / (high - low)).clamp(0.0, 1.0)
+
+
+def body_height_excess(env: ManagerBasedRLEnv, max_height: float, asset_cfg: SceneEntityCfg) -> torch.Tensor:
+    """Suma depășirilor de înălțime [m] pentru corpurile date (de ex. gleznele ridicate în aer)."""
+    h = env.scene[asset_cfg.name].data.body_pos_w.torch[:, asset_cfg.body_ids, 2] - env.scene.env_origins[:, 2].unsqueeze(1)
+    return (h - max_height).clamp(min=0.0).sum(dim=1)

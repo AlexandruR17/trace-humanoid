@@ -7,6 +7,11 @@ Pornește de la mediul G1 rough și schimbă:
   - comenzi de viteză în „cadrul de târâre” (înainte = direcția capului), 0–0.4 m/s și rotire ±0.5 rad/s;
   - contactul trunchiului cu solul NU încheie episodul.
 Politica e liberă să aleagă stilul (pe coate sau în patru labe); recompensa `chest_down` o ține cu fața în jos.
+
+v2 (după v1, care aluneca pe burtă împingându-se cu brațele, cu un picior ridicat în aer):
+  - penalizare pentru contactul bazinului / trunchiului cu solul -> corpul trebuie ridicat (în patru labe);
+  - recompensă densă pentru înălțimea trunchiului (0.15 m pe sol -> 0.35 m în patru labe);
+  - penalizare pentru gleznele ridicate peste 0.30 m.
 """
 from isaaclab.managers import EventTermCfg as EventTerm
 from isaaclab.managers import RewardTermCfg as RewTerm
@@ -36,6 +41,18 @@ class CrawlRewards(G1Rewards):
     )
     chest_down = RewTerm(func=cr_mdp.chest_down, weight=0.5, params={"asset_cfg": TORSO})
     joint_vel = RewTerm(func=mdp.joint_vel_l2, weight=-1.0e-4)
+    # v2
+    belly_contact = RewTerm(
+        func=mdp.undesired_contacts,
+        weight=-1.5,
+        params={"sensor_cfg": SceneEntityCfg("contact_forces", body_names=["pelvis", "torso_link"]), "threshold": 1.0},
+    )
+    torso_lift = RewTerm(func=cr_mdp.torso_lift, weight=1.0, params={"low": 0.15, "high": 0.35, "asset_cfg": TORSO})
+    feet_high = RewTerm(
+        func=cr_mdp.body_height_excess,
+        weight=-2.0,
+        params={"max_height": 0.30, "asset_cfg": SceneEntityCfg("robot", body_names=".*_ankle_roll_link")},
+    )
 
 
 @configclass
