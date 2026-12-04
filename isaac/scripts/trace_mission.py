@@ -29,6 +29,9 @@ parser.add_argument(
     "--crawl", default=f"{LOGS}/trace_g1_crawl/2026-12-04_18-27-20/exported/policy.pt", help="politica de târâre"
 )
 parser.add_argument("--no_real_time", action="store_true", help="nu încetini simularea la timp real")
+parser.add_argument(
+    "--free_camera", action="store_true", help="camera nu mai urmărește robotul (o poți mișca liber cu mouse-ul)"
+)
 parser.add_argument("--max_time", type=float, default=300.0, help="durata maximă a misiunii [s]")
 add_launcher_args(parser)
 args_cli, hydra_overrides = parser.parse_known_args()
@@ -71,6 +74,11 @@ def wrap(a: float) -> float:
 
 def main():
     env_cfg = parse_env_cfg("TRACE-G1-Mission", device=args_cli.device, num_envs=1, overrides=hydra_overrides)
+    if args_cli.free_camera:
+        # cameră fixă deasupra coridorului (start la x = -11.5 m în lume); se poate mișca liber
+        from isaaclab.envs import ViewerCfg
+
+        env_cfg.viewer = ViewerCfg(eye=(-15.0, -7.0, 7.0), lookat=(-6.0, 0.0, 0.0), origin_type="world")
     with launch_simulation(env_cfg, args_cli):
         env = instantiate(env_cfg)
         dev = env.device
