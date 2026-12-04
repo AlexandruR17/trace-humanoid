@@ -3,7 +3,7 @@
 Automatul de stări:
   MERS     (politica MultiMode)  mers în picioare; sub placa de 1.15 m se ghemuiește singur (comanda de înălțime
                                  e limitată automat după tavanul văzut de scanerul de tavan).
-  TARARE   (politica Crawl)      când spațiul liber din față scade sub 0.95 m.
+  TARARE   (politica Crawl)      când spațiul liber din față scade sub 1.20 m (`--crawl_below`).
   RIDICARE (politica StandUp)    după ce iese de sub placă (cer liber deasupra timp de 2 s) sau după o cădere.
   GASIT                          la 1.3 m de victimă: se oprește.
 
@@ -30,6 +30,11 @@ parser.add_argument(
 )
 parser.add_argument(
     "--free_camera", action="store_true", help="pornește cu camera liberă (tasta C comută oricând urmărirea)"
+)
+parser.add_argument(
+    "--crawl_below", type=float, default=1.20,
+    help="spațiul liber [m] sub care robotul trece la târâre în patru labe (implicit 1.20: orice placă sub care "
+    "ar trebui să meargă ghemuit; cu 0.95 merge ghemuit sub plăcile de 1.0–1.2 m)",
 )
 parser.add_argument("--max_time", type=float, default=300.0, help="durata maximă a misiunii [s]")
 add_launcher_args(parser)
@@ -67,7 +72,7 @@ def scene_meshes(scene: str):
     return meshes[1:], (CORRIDOR.size[0] + 2.0, CORRIDOR.size[1] + 2.0)
 
 # praguri ale automatului (aceleași ca în planificatorul TRACE)
-CRAWL_BELOW = 0.95  # spațiu liber [m] sub care robotul trece la târâre
+CRAWL_BELOW = args_cli.crawl_below  # spațiu liber [m] sub care robotul trece la târâre
 OPEN_ABOVE = 1.60  # spațiu liber [m] considerat „cer liber”
 OPEN_TIME = 2.0  # [s] de cer liber înainte de ridicare
 STAND_HEIGHT, STAND_UPRIGHT, STAND_TIME = 0.62, 0.95, 1.0

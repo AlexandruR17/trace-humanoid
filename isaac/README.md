@@ -110,7 +110,7 @@ Pentru teste rapide există și scena simplă `TRACE-G1-Mission-Corridor` (`buil
 `docs/antrenamente.md`) și le comută după un automat de stări:
 
 - **MERS** cu MultiMode (ghemuirea e automată, din comanda de înălțime limitată de tavan);
-- **TÂRÂRE** cu Crawl, când spațiul liber din față < 0.95 m;
+- **TÂRÂRE** cu Crawl, când spațiul liber din față < 1.20 m (se schimbă cu `--crawl_below`, de ex. `--crawl_below 0.95` ca să meargă ghemuit sub plăcile de 1.0–1.2 m);
 - **RIDICARE** cu StandUp, după 2 s de spațiu liber > 1.6 m deasupra sau după o cădere;
 - **GĂSIT**: oprire la 1.3 m de victimă.
 

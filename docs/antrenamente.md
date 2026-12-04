@@ -391,6 +391,12 @@ Valori la final (media ultimelor ~15 iterații), față de v1:
 
 
 
+## M2. Al doilea test de misiune (MultiMode v2 + Crawl v3)
+
+Sub prima placă (spațiu liber 1.15 m), MultiMode v2 nu mai stă pe loc, dar înaintează **în genunchi**, cu brațele ridicate spre placă. Pentru 1.15 m, un G1 de 1.32 m trebuie să coboare bazinul la ~0.55 m. Cu cuplul realist de la genunchi (139 Nm), politica a găsit că sprijinul pe genunchi e mai ușor decât un mers ghemuit adânc. Mersul în genunchi e însă lent, iar genunchii și brațele riscă să lovească dărâmăturile și placa.
+
+Decizie: sub orice placă mai joasă de **1.20 m** robotul trece direct în „mers de urs” (Crawl v3), care încape sub 0.65 m și e stabil. Mersul ghemuit cu MultiMode rămâne pentru goluri de 1.2–1.45 m, unde e nevoie doar de o aplecare ușoară. Pragul e parametrul `--crawl_below` din `trace_mission.py` (înainte era 0.95 m).
+
 ## Politicile finale folosite în proiect
 
 Toate sunt în `C:\dev\IsaacLab\logs\rsl_rl\`. Copia de siguranță e în `Documents\TRACE_backup\rsl_rl` (361 de fișiere, 1.67 GB, 4.12.2026).
