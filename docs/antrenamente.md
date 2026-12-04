@@ -364,7 +364,32 @@ Ajustare fină din MultiMode v1 (`2026-12-03_00-10-49/model_2999.pt`), 1500 de i
 
 Scopul: mersul ghemuit să funcționeze cu motoarele reale.
 
-Rezultate: _de completat după antrenament._
+### Rezultate
+
+Iterațiile 3000–4499, în continuarea lui v1. Durata: 3896.9 s (~65 min), ~37 000 de pași/s. E mai lent decât Crawl, din cauza terenului cu plăci și a scannerelor.
+
+Valori la final (media ultimelor ~15 iterații), față de v1:
+
+| Mărime | v1 (G1 cu 300 Nm) | v2 (G1 realist) |
+|---|---|---|
+| Recompensă medie | 23.2 | ~33.2 |
+| Recompensa de înălțime (max 1.0) | ~0.61 | ~0.84 |
+| Eroarea de înălțime | ~0.045 m | ~0.025 m |
+| Urmărirea vitezei liniare (max 1.0) | – | ~0.84 |
+| Eroarea de viteză liniară | ~0.20 m/s | ~0.19 m/s |
+| Eroarea de rotație | ~0.64 rad/s | ~0.50 rad/s |
+| Nivel teren (curriculum) | 5.70 | 5.54 |
+| Căderi (`base_contact`) | ~2.4% | ~1.9% |
+| Deviația standard a acțiunilor | 1.39 | 1.32 |
+
+### Observații
+
+- Cu motoarele realiste politica e **mai bună** decât v1, nu mai slabă. Cele 1500 de iterații în plus au contat mai mult decât pierderea de cuplu.
+- Ținerea înălțimii comandate s-a îmbunătățit cel mai mult (eroarea a scăzut aproape la jumătate). Asta contează exact pentru mersul ghemuit sub plăci, unde v1 se bloca în testul M1.
+- Nivelul de teren a scăzut puțin (5.70 → 5.54). Cu cuplu mai mic, câțiva roboți nu mai urcă la cele mai grele terenuri.
+- Deviația acțiunilor rămâne mare (1.32), deci politica încă explorează.
+
+
 
 ## Politicile finale folosite în proiect
 
@@ -372,13 +397,15 @@ Toate sunt în `C:\dev\IsaacLab\logs\rsl_rl\`. Copia de siguranță e în `Docum
 
 | Mod | Experiment | Folder | Model |
 |---|---|---|---|
-| Mers + ghemuit (A1) | `trace_g1_multimode` | `2026-12-03_00-10-49` | `model_2999.pt` |
+| Mers + ghemuit (A7, v2) | `trace_g1_multimode` | _folderul antrenamentului din 4.12_ | `model_4499.pt` |
 | Ridicare (A3, v2) | `trace_g1_standup` | `2026-12-03_19-07-12` | `model_4498.pt` |
-| Târâre (A5, v2) | `trace_g1_crawl` | `2026-12-04_18-27-20` | `model_2999.pt` |
+| Târâre (A6, v3) | `trace_g1_crawl` | _folderul antrenamentului din 4.12_ | `model_4499.pt` |
 
 Variante anterioare, păstrate pentru comparație:
 
 - StandUp v1: `trace_g1_standup/2026-12-03_01-50-10`;
-- Crawl v1: `trace_g1_crawl/2026-12-03_22-20-20`.
+- Crawl v1: `trace_g1_crawl/2026-12-03_22-20-20`;
+- Crawl v2: `trace_g1_crawl/2026-12-04_18-27-20`;
+- MultiMode v1: `trace_g1_multimode/2026-12-03_00-10-49`.
 
 Fiecare folder are și `exported/policy.onnx` și `policy.pt`, adică politica exportată pentru rulare fără Isaac Lab (sim-to-sim).
