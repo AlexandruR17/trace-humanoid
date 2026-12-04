@@ -325,7 +325,28 @@ Ajustare fină (fine-tune) din Crawl v2 (`2026-12-04_18-27-20/model_2999.pt`), 1
 
 Scopul: politica să știe să treacă din picioare în patru labe, fără să cadă pe spate.
 
-Rezultate: _de completat după antrenament._
+### Rezultate
+
+Antrenamentul a continuat numerotarea de la v2 (iterațiile 3000–4499). Durata: 2793.4 s (~46.5 min), 56 300 de pași/s.
+
+| Termen | v2 (final) | v3 (final) |
+|---|---|---|
+| `crawl_lin_vel` (urmărire viteză, max 1.5) | 1.40 | 1.35 |
+| `track_ang_vel_z_exp` (max 1.0) | 0.94 | 0.88 |
+| `torso_lift` (max 1.0) | 1.00 | 0.87 |
+| `chest_down` (max 0.5) | – | 0.34 |
+| `belly_contact` | 0 | −0.003 |
+| `feet_high` | – | −0.002 |
+| `ceiling` | – | −0.011 |
+| Lungimea episodului | 750 | 750 (toate ajung la final) |
+
+### Observații
+
+- Scăderile mici față de v2 sunt de așteptat. În 30% din episoade robotul pornește în picioare și pierde primele secunde coborând în patru labe, timp în care nu înaintează și trunchiul nu e încă în poziție.
+- Niciun episod nu se termină înainte de timp. Robotul nu cade într-o stare din care să nu se mai miște.
+- Contactul cu burta și picioarele ridicate rămân practic zero, deci mersul în patru labe din v2 s-a păstrat.
+
+
 
 ## A7. TRACE-G1-MultiMode v2 (robotul realist)
 
