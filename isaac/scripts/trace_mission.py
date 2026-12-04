@@ -20,15 +20,9 @@ from isaaclab.utils import instantiate
 
 LOGS = "logs/rsl_rl"
 parser = argparse.ArgumentParser(description="Misiunea TRACE în clădirea prăbușită.")
-parser.add_argument(
-    "--multimode", default=f"{LOGS}/trace_g1_multimode/2026-12-03_00-10-49/exported/policy.pt", help="politica de mers"
-)
-parser.add_argument(
-    "--standup", default=f"{LOGS}/trace_g1_standup/2026-12-03_19-07-12/exported/policy.pt", help="politica de ridicare"
-)
-parser.add_argument(
-    "--crawl", default=f"{LOGS}/trace_g1_crawl/2026-12-04_18-27-20/exported/policy.pt", help="politica de târâre"
-)
+parser.add_argument("--multimode", default="auto", help="politica de mers (implicit: cel mai nou antrenament complet)")
+parser.add_argument("--standup", default="auto", help="politica de ridicare (implicit: cel mai nou antrenament complet)")
+parser.add_argument("--crawl", default="auto", help="politica de târâre (implicit: cel mai nou antrenament complet)")
 parser.add_argument("--no_real_time", action="store_true", help="nu încetini simularea la timp real")
 parser.add_argument(
     "--scene", choices=["cartier", "coridor"], default="cartier",
@@ -79,9 +73,27 @@ OPEN_TIME = 2.0  # [s] de cer liber înainte de ridicare
 STAND_HEIGHT, STAND_UPRIGHT, STAND_TIME = 0.62, 0.95, 1.0
 FALL_HEIGHT, FALL_TIME = 0.40, 0.5
 GOAL_RADIUS = 1.3
+CRAWL_SETTLE = 2.0  # [s] la intrarea în târâre: comandă zero, robotul coboară pe loc
 
 
-def load_policy(path: str, device: str):
+def latest_policy(experiment: str, min_iteration: int = 1000) -> str:
+    """Cel mai nou antrenament al experimentului care are un model de cel puțin `min_iteration` iterații
+    și politica exportată (exported/policy.pt, scrisă de `play`). Antrenamentele pornite din greșeală
+    și oprite repede (doar model_0.pt) sunt ignorate."""
+    root = os.path.join(LOGS, experiment)
+    runs = sorted(os.listdir(root), reverse=True) if os.path.isdir(root) else []
+    for run in runs:
+        d = os.path.join(root, run)
+        iters = [int(f[6:-3]) for f in os.listdir(d) if f.startswith("model_") and f.endswith(".pt") and f[6:-3].isdigit()]
+        pol = os.path.join(d, "exported", "policy.pt")
+        if iters and max(iters) >= min_iteration and os.path.isfile(pol):
+            return pol
+    raise FileNotFoundError(f"Niciun antrenament complet cu politică exportată în {root} (rulează `play` pentru el).")
+
+
+def load_policy(path: str, device: str, experiment: str):
+    if path == "auto":
+        path = latest_policy(experiment)
     path = os.path.abspath(path)
     if not os.path.isfile(path):
         raise FileNotFoundError(f"Nu găsesc politica: {path}\n(rulează întâi `play` pentru task-ul respectiv, care o exportă)")
@@ -105,9 +117,9 @@ def main():
         env = instantiate(env_cfg)
         dev = env.device
         policies = {
-            "multimode": load_policy(args_cli.multimode, dev),
-            "standup": load_policy(args_cli.standup, dev),
-            "crawl": load_policy(args_cli.crawl, dev),
+            "multimode": load_policy(args_cli.multimode, dev, "trace_g1_multimode"),
+            "standup": load_policy(args_cli.standup, dev, "trace_g1_standup"),
+            "crawl": load_policy(args_cli.crawl, dev, "trace_g1_crawl"),
         }
         robot = env.scene["robot"]
         vel_cmd = env.command_manager.get_term("base_velocity")
@@ -188,7 +200,10 @@ def main():
                     vx = (0.6 if clear > 1.45 else 0.35) * max(0.0, math.cos(err))
                     wz = max(-0.8, min(0.8, 1.5 * err))
                 elif state == "TARARE":
-                    vx, wz = 0.3 * max(0.0, math.cos(err)), max(-0.5, min(0.5, 1.5 * err))
+                    if t_state < CRAWL_SETTLE:  # întâi coboară pe loc în poziția de târâre
+                        vx, wz = 0.0, 0.0
+                    else:
+                        vx, wz = 0.3 * max(0.0, math.cos(err)), max(-0.5, min(0.5, 1.5 * err))
                 else:
                     vx, wz = 0.0, 0.0
                 vel_cmd.set(vx, 0.0, wz)

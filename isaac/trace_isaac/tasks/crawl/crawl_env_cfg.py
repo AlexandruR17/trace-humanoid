@@ -12,6 +12,12 @@ v2 (după v1, care aluneca pe burtă împingându-se cu brațele, cu un picior r
   - penalizare pentru contactul bazinului / trunchiului cu solul -> corpul trebuie ridicat (în patru labe);
   - recompensă densă pentru înălțimea trunchiului (0.15 m pe sol -> 0.35 m în patru labe);
   - penalizare pentru gleznele ridicate peste 0.30 m.
+
+v3 (după primul test de misiune: robotul trecea pe târâre din mers ghemuit și cădea pe spate, iar politica
+nu văzuse niciodată nici poziția în picioare, nici pe cea pe spate):
+  - 30% din episoade pornesc în picioare (trebuie să coboare singur sub plafonul de 0.65 m);
+  - din cele care pornesc căzute, 15% sunt pe spate (trebuie să se întoarcă pe burtă).
+  - fine-tune din v2.
 """
 from isaaclab.managers import EventTermCfg as EventTerm
 from isaaclab.managers import RewardTermCfg as RewTerm
@@ -104,7 +110,7 @@ class TraceG1CrawlEnvCfg(G1RoughEnvCfg):
         self.events.reset_base = EventTerm(
             func=su_mdp.reset_fallen,
             mode="reset",
-            params={"stand_prob": 0.0, "prone_prob": 1.0, "tilt_noise": 0.3, "side_noise": 0.3},
+            params={"stand_prob": 0.3, "prone_prob": 0.85, "tilt_noise": 0.3, "side_noise": 0.3},
         )
         self.events.reset_robot_joints = EventTerm(
             func=mdp.reset_joints_by_offset,

@@ -288,6 +288,53 @@ Atenție: primul `play` a încărcat din greșeală un antrenament pornit accide
 - Față de v1 (alunecare pe burtă), e un mers patruped real, potrivit pentru goluri de ~0.6–0.7 m. E și stilul de târâre folosit de oameni când nu trebuie să stea complet lipiți de sol.
 - Ce se poate rafina: brațele sunt foarte depărtate lateral, iar pentru goluri mai joase (<0.5 m) ar trebui un mers în patru labe pe genunchi, cu un plafon mai jos (v3, opțional).
 
+## M1. Primul test de misiune (cartierul din București, 4.12.2026)
+
+Scenariu `TRACE-G1-Mission` (blocul P+4 prăbușit). Politicile folosite: MultiMode A1, StandUp A3, Crawl A5. Durata clipului: 49.6 s.
+
+![Misiunea, test 1](../results/misiune_test1.jpg)
+
+Ce s-a întâmplat:
+
+- Robotul a mers până la intrarea în bloc și a intrat sub prima placă (gol de 1.15 m) ghemuit.
+- În zona ghemuită a stat ~30 s aproape pe loc (de la ~12 s la ~43 s), cu pași foarte mici.
+- La ~43 s, la intrarea în golul de 0.75 m, s-a trecut pe politica de târâre. Robotul s-a îndreptat, a deschis brațele, s-a dezechilibrat spre spate și a rămas culcat pe spate, cu picioarele în sus.
+
+Cauze:
+
+1. **Altă variantă de robot la antrenament.** MultiMode (A1) a fost antrenat pe G1 cu cupluri de 300 Nm, iar în misiune robotul are cuplurile realiste (88–139 Nm la picioare). Ghemuit adânc, robotul realist nu mai are forță să facă pașii învățați.
+2. **Târârea n-a pornit niciodată din picioare.** Crawl v2 a pornit 90% din episoade din poziții căzute (jumătate pe spate). În misiune, politica primește robotul în picioare, ghemuit, situație pe care n-a văzut-o.
+3. **Automatul de stări nu avea pauză la schimbare.** Robotul primea imediat comandă de înaintare, înainte să coboare în patru labe.
+
+Corecturi:
+
+- A6 (Crawl v3) și A7 (MultiMode v2), mai jos;
+- în `trace_mission.py`, la intrarea în `TARARE` comanda e zero 2 s (`CRAWL_SETTLE`), ca robotul să coboare pe loc;
+- scriptul alege automat cel mai nou antrenament complet (≥1000 de iterații, cu `exported/policy.pt`).
+
+## A6. TRACE-G1-Crawl v3 (pornire din picioare)
+
+Ajustare fină (fine-tune) din Crawl v2 (`2026-12-04_18-27-20/model_2999.pt`), 1500 de iterații. Recompensele sunt aceleași ca la v2. Se schimbă doar pozițiile de start:
+
+| Parametru | v2 | v3 |
+|---|---|---|
+| `stand_prob` (start în picioare) | 0.1 | 0.3 |
+| `prone_prob` (căzut pe burtă, din cele căzute) | 0.5 | 0.85 |
+| `tilt_noise` | 0.4 | 0.3 |
+| `side_noise` | 0.8 | 0.3 |
+
+Scopul: politica să știe să treacă din picioare în patru labe, fără să cadă pe spate.
+
+Rezultate: _de completat după antrenament._
+
+## A7. TRACE-G1-MultiMode v2 (robotul realist)
+
+Ajustare fină din MultiMode v1 (`2026-12-03_00-10-49/model_2999.pt`), 1500 de iterații, pe `G1_REALISTIC_CFG` (aceleași cupluri ca în misiune). Recompensele și comenzile sunt neschimbate.
+
+Scopul: mersul ghemuit să funcționeze cu motoarele reale.
+
+Rezultate: _de completat după antrenament._
+
 ## Politicile finale folosite în proiect
 
 Toate sunt în `C:\dev\IsaacLab\logs\rsl_rl\`. Copia de siguranță e în `Documents\TRACE_backup\rsl_rl` (361 de fișiere, 1.67 GB, 4.12.2026).

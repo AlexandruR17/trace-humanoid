@@ -6,6 +6,10 @@ Pornește de la mediul oficial Isaac-Velocity-Rough-G1 și adaugă:
   - comanda `base_height` (înălțimea bazinului), observată de politică;
   - recompensă pentru urmărirea înălțimii.
 Contactul trunchiului/capului cu tavanul încheie episodul (terminarea `base_contact` pe torso_link).
+
+v2 (după primul test de misiune, unde robotul abia înainta ghemuit sub placa de 1.15 m): robotul complet
+cu limitele reale de cuplu (`G1_REALISTIC_CFG`), același ca la StandUp, Crawl și în misiune.
+v1 fusese antrenat pe `G1_MINIMAL_CFG` (coliziuni reduse, 300 N·m). Fine-tune din v1.
 """
 import copy
 
@@ -14,13 +18,14 @@ from isaaclab.managers import RewardTermCfg as RewTerm
 from isaaclab.managers import SceneEntityCfg
 from isaaclab.sensors import RayCasterCfg, patterns
 from isaaclab.terrains.config.rough import ROUGH_TERRAINS_CFG
-from isaaclab.utils import configclass
+from isaaclab.utils import configclass, replace
 from isaaclab.utils.noise import UniformNoiseCfg as Unoise
 
 from isaaclab_tasks.core.velocity import mdp
 from isaaclab_tasks.core.velocity.config.g1.rough_env_cfg import G1Rewards, G1RoughEnvCfg
 from isaaclab_tasks.core.velocity.velocity_env_cfg import CommandsCfg, MySceneCfg, ObservationsCfg
 
+from ...robots import G1_REALISTIC_CFG
 from . import mdp as trace_mdp
 from .terrains import LowCeilingTerrainCfg
 
@@ -83,6 +88,8 @@ class TraceG1MultiModeEnvCfg(G1RoughEnvCfg):
 
     def __post_init__(self):
         super().__post_init__()
+        # v2: robotul complet, cu cuplurile reale
+        self.scene.robot = replace(G1_REALISTIC_CFG, prim_path="{ENV_REGEX_NS}/Robot")
         # teren: accidentat + tavane joase (curriculum activat de clasa de bază)
         self.scene.terrain.terrain_generator = _trace_terrains()
         self.scene.terrain.terrain_generator.curriculum = True
