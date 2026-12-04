@@ -35,7 +35,7 @@ parser.add_argument(
     help="cartier = blocul prăbușit într-un cartier din București; coridor = scena simplă de test",
 )
 parser.add_argument(
-    "--free_camera", action="store_true", help="camera nu mai urmărește robotul (o poți mișca liber cu mouse-ul)"
+    "--free_camera", action="store_true", help="pornește cu camera liberă (tasta C comută oricând urmărirea)"
 )
 parser.add_argument("--max_time", type=float, default=300.0, help="durata maximă a misiunii [s]")
 add_launcher_args(parser)
@@ -53,7 +53,24 @@ import isaaclab.utils.math as math_utils  # noqa: E402
 from isaaclab_tasks.utils import parse_env_cfg  # noqa: E402
 
 import trace_isaac.tasks  # noqa: E402, F401  (înregistrează TRACE-G1-Mission)
+from trace_isaac.tasks.mission.viewer import MissionViewer  # noqa: E402
 from trace_isaac.tasks.multimode.mdp import ceiling_clearance, ground_height  # noqa: E402
+
+
+def scene_meshes(scene: str):
+    """Geometria blocului (coordonate de lume) și mărimea podelei, pentru camera și secțiunea vizuală."""
+    from trace_isaac.tasks.mission.mission_env_cfg import CORRIDOR, SITE  # noqa: PLC0415
+
+    if scene == "cartier":
+        from trace_isaac.tasks.mission.site import site_meshes  # noqa: PLC0415
+
+        return site_meshes(SITE), (SITE.size[0] + 2.0, SITE.size[1] + 2.0)
+    from trace_isaac.tasks.mission.building import collapsed_building_terrain  # noqa: PLC0415
+
+    meshes, _ = collapsed_building_terrain(0.0, CORRIDOR)
+    for m in meshes[1:]:
+        m.apply_translation((-CORRIDOR.size[0] / 2, -CORRIDOR.size[1] / 2, 0.0))
+    return meshes[1:], (CORRIDOR.size[0] + 2.0, CORRIDOR.size[1] + 2.0)
 
 # praguri ale automatului (aceleași ca în planificatorul TRACE)
 CRAWL_BELOW = 0.95  # spațiu liber [m] sub care robotul trece la târâre
@@ -79,12 +96,11 @@ def wrap(a: float) -> float:
 def main():
     task = "TRACE-G1-Mission" if args_cli.scene == "cartier" else "TRACE-G1-Mission-Corridor"
     env_cfg = parse_env_cfg(task, device=args_cli.device, num_envs=1, overrides=hydra_overrides)
-    if args_cli.free_camera:
-        # cameră fixă deasupra scenei; se poate mișca liber cu mouse-ul
-        from isaaclab.envs import ViewerCfg
+    # camera o controlează scriptul (MissionViewer); pornește de sus, peste scenă
+    from isaaclab.envs import ViewerCfg
 
-        eye, lookat = env_cfg.free_camera
-        env_cfg.viewer = ViewerCfg(eye=eye, lookat=lookat, origin_type="world")
+    eye, lookat = env_cfg.free_camera
+    env_cfg.viewer = ViewerCfg(eye=eye, lookat=lookat, origin_type="world")
     with launch_simulation(env_cfg, args_cli):
         env = instantiate(env_cfg)
         dev = env.device
@@ -99,6 +115,7 @@ def main():
         print(f"[TRACE] robot: {robot.num_joints} articulații, acțiuni: {env.action_manager.total_action_dim}")
 
         obs, _ = env.reset()
+        viewer = MissionViewer(env, *scene_meshes(args_cli.scene), follow=not args_cli.free_camera)
         for name, pol in policies.items():  # verificare de dimensiuni înainte de start
             try:
                 with torch.inference_mode():
@@ -141,6 +158,7 @@ def main():
                     heading = math.atan2(up[1].item(), up[0].item())
                 else:
                     heading = robot.data.heading_w.torch[0].item()
+                viewer.update((pos[0].item(), pos[1].item(), pos[2].item()), heading)
 
                 # --- tranziții
                 if state != "GASIT" and dist < GOAL_RADIUS:
@@ -204,6 +222,7 @@ def main():
             print(f"   t={te:6.2f} s  {st:9s} {why}")
         print(f"[TRACE] traseu salvat în {out}")
         print(f"[TRACE] zonele scenei (x față de start): {env_cfg.zones}, victimă la {env_cfg.victim_offset[0]:.1f} m")
+        viewer.close()
         env.close()
 
 

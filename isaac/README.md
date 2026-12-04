@@ -124,3 +124,16 @@ uv run --extra isaacsim python C:\dev\trace-humanoid\isaac\scripts\trace_mission
 ```
 
 În consolă apar tranzițiile (`[TRACE] t=... MERS -> TARARE ...`). La final se scrie traseul în `logs\trace_mission\<data_ora>.csv`.
+
+**Camera** (taste în fereastra Isaac):
+
+| Tastă | Efect |
+|---|---|
+| `C` | urmărire pornită / oprită; oprită = cameră liberă, controlată cu mouse-ul |
+| `1` | urmărire din spate; camera coboară singură sub plăci, odată cu robotul |
+| `2` | urmărire laterală, cu blocul în secțiune (fără peretele dinspre cameră și fără plăcile de deasupra) |
+| `3` | urmărire de sus, cu blocul în secțiune |
+| `V` | blocul întreg / în secțiune |
+| `L` | lanterna robotului pornită / oprită |
+
+Secțiunea e doar vizuală: fizica și scanerele robotului folosesc în continuare blocul întreg.
