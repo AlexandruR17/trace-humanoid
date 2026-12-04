@@ -397,15 +397,43 @@ Sub prima placă (spațiu liber 1.15 m), MultiMode v2 nu mai stă pe loc, dar î
 
 Decizie: sub orice placă mai joasă de **1.20 m** robotul trece direct în „mers de urs” (Crawl v3), care încape sub 0.65 m și e stabil. Mersul ghemuit cu MultiMode rămâne pentru goluri de 1.2–1.45 m, unde e nevoie doar de o aplecare ușoară. Pragul e parametrul `--crawl_below` din `trace_mission.py` (înainte era 0.95 m).
 
+## M3. Al treilea test de misiune (prag de târâre 1.20 m)
+
+Robotul a trecut corect în târâre la intrarea în bloc (`t = 11.16 s`, spațiu liber 1.15 m), a stat pe loc și s-a lăsat în patru labe. Apoi:
+
+```
+t= 15.54 s  TARARE -> RIDICARE  (a ieșit de sub placă)
+t= 15.62 s  RIDICARE -> TARARE  (tavan prea jos pentru ridicare)
+t= 17.72 s  TARARE -> RIDICARE  (a ieșit de sub placă)
+t= 17.80 s  RIDICARE -> TARARE  (tavan prea jos pentru ridicare)
+```
+
+Robotul era încă în fața intrării, dar scriptul a crezut că a ieșit de sub placă. A comutat de două ori pe politica de ridicare, s-a dezechilibrat, s-a abătut lateral și a căzut pe o parte lângă dărâmături.
+
+Cauza: spațiul liber era citit din scannerul de tavan prins de trunchi (`ray_alignment="yaw"`). În patru labe trunchiul e aproape orizontal, așa că orientarea și poziția grilei de raze nu mai sunt cele de la mers. Scannerul nu mai vedea placa și raporta „cer liber”.
+
+Corectura: automatul de stări calculează spațiul liber din geometria scenei (aceleași cutii ca pentru cameră). Ia cea mai joasă placă deasupra robotului și până la 1.6 m în față, pe direcția spre țintă, pe trei linii (centru și ±0.3 m). Valorile pe axa coridorului:
+
+| x [m] | Zonă | Spațiu liber în față | Stare |
+|---|---|---|---|
+| < −12 | stradă | ∞ | MERS |
+| −11.5 … −6.5 | prima placă | 1.15 m | TÂRÂRE |
+| −6 … −0.5 | golul jos | 0.75 m | TÂRÂRE |
+| ≥ 0 | camera | 2.30 m | RIDICARE după 2 s, apoi MERS |
+
+Între cele două plăci (x ≈ −5) e o fâșie de 1 m cu cer liber deasupra. Placa joasă e însă deja în fața robotului, deci nu mai apare comutarea greșită.
+
+Politica de mers (MultiMode) primește în continuare scannerul ca observație. Ea e folosită doar în picioare, unde scannerul funcționează corect.
+
 ## Politicile finale folosite în proiect
 
 Toate sunt în `C:\dev\IsaacLab\logs\rsl_rl\`. Copia de siguranță e în `Documents\TRACE_backup\rsl_rl` (361 de fișiere, 1.67 GB, 4.12.2026).
 
 | Mod | Experiment | Folder | Model |
 |---|---|---|---|
-| Mers + ghemuit (A7, v2) | `trace_g1_multimode` | _folderul antrenamentului din 4.12_ | `model_4499.pt` |
+| Mers + ghemuit (A7, v2) | `trace_g1_multimode` | `2026-12-04_23-01-05` | `model_4499.pt` |
 | Ridicare (A3, v2) | `trace_g1_standup` | `2026-12-03_19-07-12` | `model_4498.pt` |
-| Târâre (A6, v3) | `trace_g1_crawl` | _folderul antrenamentului din 4.12_ | `model_4499.pt` |
+| Târâre (A6, v3) | `trace_g1_crawl` | `2026-12-04_21-24-20` | `model_4499.pt` |
 
 Variante anterioare, păstrate pentru comparație:
 

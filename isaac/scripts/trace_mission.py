@@ -53,7 +53,7 @@ from isaaclab_tasks.utils import parse_env_cfg  # noqa: E402
 
 import trace_isaac.tasks  # noqa: E402, F401  (înregistrează TRACE-G1-Mission)
 from trace_isaac.tasks.mission.viewer import MissionViewer  # noqa: E402
-from trace_isaac.tasks.multimode.mdp import ceiling_clearance, ground_height  # noqa: E402
+from trace_isaac.tasks.multimode.mdp import ground_height  # noqa: E402
 
 
 def scene_meshes(scene: str):
@@ -79,6 +79,16 @@ STAND_HEIGHT, STAND_UPRIGHT, STAND_TIME = 0.62, 0.95, 1.0
 FALL_HEIGHT, FALL_TIME = 0.40, 0.5
 GOAL_RADIUS = 1.3
 CRAWL_SETTLE = 2.0  # [s] la intrarea în târâre: comandă zero, robotul coboară pe loc
+
+
+def clearance_ahead(viewer, x: float, y: float, direction: float) -> float:
+    """Cea mai joasă placă deasupra robotului și până la 1.6 m în față (trei linii: centru și ±0.3 m lateral)."""
+    c, sn = math.cos(direction), math.sin(direction)
+    best = math.inf
+    for d in (0.0, 0.4, 0.8, 1.2, 1.6):
+        for lat in (-0.3, 0.0, 0.3):
+            best = min(best, viewer.ceiling_at(x + d * c - lat * sn, y + d * sn + lat * c))
+    return best
 
 
 def latest_policy(experiment: str, min_iteration: int = 1000) -> str:
@@ -164,7 +174,12 @@ def main():
                 h = (pos[2] - ground_height(env)[0]).item()
                 g_z = robot.data.projected_gravity_b.torch[0, 2].item()
                 upright = (1.0 - g_z) / 2.0
-                clear = ceiling_clearance(env)[0].item()
+                # spațiul liber se calculează din geometria scenei, pe direcția spre țintă, nu din scannerul
+                # de pe trunchi: în patru labe trunchiul e culcat și scannerul nu mai privește în sus corect
+                tx0 = min(pos[0].item() + 2.0, goal[0].item())
+                ty0 = corridor_y if tx0 < goal[0].item() else goal[1].item()
+                path_dir = math.atan2(ty0 - pos[1].item(), tx0 - pos[0].item())
+                clear = clearance_ahead(viewer, pos[0].item(), pos[1].item(), path_dir) - ground_height(env)[0].item()
                 dist = torch.linalg.norm((goal - pos)[:2]).item()
 
                 # direcția „înainte”: bazinul la mers, capul (axa trunchiului) la târâre
