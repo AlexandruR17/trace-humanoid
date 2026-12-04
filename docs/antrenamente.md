@@ -253,4 +253,26 @@ Modificări față de v1 (restul rămâne la fel):
 
 Antrenare de la zero, 3000 de iterații. Nu am pornit din v1: politica v1 are std 0.36 (explorează puțin) și e blocată în alunecarea pe burtă.
 
-Rezultate: _de completat după antrenament._
+### Rezultate
+
+3000 de iterații, 295M pași, 6163.7 s (1 h 43 min), ~47 000–55 000 pași/s. E mai lent decât v1 din cauza contactelor în plus: mâini, genunchi, picioare.
+
+| Metrică | it. 67 | it. 717 | it. 2999 | Max | v1 (it. 2999) |
+|---|---:|---:|---:|---:|---:|
+| Recompensă medie | 8.4 | 46.9 | 52.0 | – | 40.9 |
+| crawl_lin_vel | 0.41 | 1.33 | 1.40 | 1.5 | 1.44 |
+| track_ang_vel_z_exp | 0.19 | 0.81 | 0.94 | 1.0 | 0.96 |
+| torso_lift | 0.52 | 0.99 | 1.00 | 1.0 | – |
+| belly_contact | −0.014 | 0.000 | 0.000 | 0 | – |
+| feet_high | −0.014 | −0.002 | −0.002 | 0 | – |
+| ceiling | 0 | 0 | 0 | 0 | 0 |
+| chest_down | 0.31 | 0.38 | 0.38 | 0.5 | 0.50 |
+| action_rate_l2 | −0.54 | −0.26 | −0.14 | 0 | −0.10 |
+| Deviația std. a acțiunilor | 0.87 | 0.58 | 0.42 | – | 0.36 |
+
+### Observații
+
+- Robotul a învățat să-și ridice trunchiul încă din primele ~100 de iterații. La ~700 de iterații se deplasa deja bine, iar restul antrenamentului a rafinat mișcarea.
+- Trunchiul nu mai atinge solul, iar urmărirea vitezei e aproape la nivelul v1 (1.40 față de 1.44), deși mersul cu corpul ridicat e mai greu de coordonat.
+- `chest_down` 0.38 înseamnă un trunchi înclinat cu ~40° față de orizontală, cu capul mai sus decât bazinul.
+- Stilul exact (patru labe sau ghemuit pe tălpi) trebuie verificat în `play`.
