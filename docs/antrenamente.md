@@ -348,6 +348,16 @@ Antrenamentul a continuat numerotarea de la v2 (iterațiile 3000–4499). Durata
 
 
 
+### Verificare vizuală (`play`)
+
+Clip de 32.7 s cu 16 roboți. La ~24 s are loc o resetare, după care o parte dintre roboți pornesc în picioare.
+
+![Crawl v3: trecerea din picioare în patru labe (câte 0.25 s între cadre)](../results/crawl_v3_din_picioare.jpg)
+
+- Roboții care pornesc în picioare se lasă în față pe palme și ajung în „mers de urs” în ~1–1.5 s. Niciunul nu cade pe spate. Asta era problema din testul de misiune M1.
+- Mersul în patru labe arată la fel ca la v2: bazinul sus, palmele și vârfurile picioarelor pe sol.
+- Un robot pornit pe spate a avut nevoie de mai multe secunde să se întoarcă. Pornirea pe spate e acum rară la antrenament (15% din căzături), iar în misiune automatul de stări trece oricum pe politica de ridicare dacă robotul cade.
+
 ## A7. TRACE-G1-MultiMode v2 (robotul realist)
 
 Ajustare fină din MultiMode v1 (`2026-12-03_00-10-49/model_2999.pt`), 1500 de iterații, pe `G1_REALISTIC_CFG` (aceleași cupluri ca în misiune). Recompensele și comenzile sunt neschimbate.
