@@ -106,6 +106,8 @@ Scriptul `scripts/trace_mission.py` încarcă cele trei politici exportate (`exp
 ```bat
 cd C:\dev\IsaacLab
 uv run --extra isaacsim python C:\dev\trace-humanoid\isaac\scripts\trace_mission.py --viz kit physics=isaacsim_physx
+:: cu cameră liberă (nu mai urmărește robotul):
+uv run --extra isaacsim python C:\dev\trace-humanoid\isaac\scripts\trace_mission.py --free_camera --viz kit physics=isaacsim_physx
 ```
 
 În consolă apar tranzițiile (`[TRACE] t=... MERS -> TARARE ...`). La final se scrie traseul în `logs\trace_mission\<data_ora>.csv`.
