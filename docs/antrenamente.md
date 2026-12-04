@@ -274,5 +274,16 @@ Antrenare de la zero, 3000 de iterații. Nu am pornit din v1: politica v1 are st
 
 - Robotul a învățat să-și ridice trunchiul încă din primele ~100 de iterații. La ~700 de iterații se deplasa deja bine, iar restul antrenamentului a rafinat mișcarea.
 - Trunchiul nu mai atinge solul, iar urmărirea vitezei e aproape la nivelul v1 (1.40 față de 1.44), deși mersul cu corpul ridicat e mai greu de coordonat.
-- `chest_down` 0.38 înseamnă un trunchi înclinat cu ~40° față de orizontală, cu capul mai sus decât bazinul.
-- Stilul exact (patru labe sau ghemuit pe tălpi) trebuie verificat în `play`.
+- `chest_down` 0.38 înseamnă un trunchi înclinat cu ~40° față de orizontală (vezi mai jos: bazinul e mai sus decât capul).
+
+### Verificare vizuală (`play`)
+
+Atenție: primul `play` a încărcat din greșeală un antrenament pornit accidental și oprit după 4 minute (doar `model_0.pt`, folderul `2026-12-04_20-22-04`), deoarece `--checkpoint latest` ia ultimul folder. Am mutat folderul în `logs/rsl_rl/_nefolosite`, după care `play` a încărcat v2 (`2026-12-04_18-27-20/model_2999.pt`).
+
+![Crawl v2: postura de deplasare](../results/crawl_v2_postura.jpg)
+
+- Robotul se deplasează în **„mers de urs”** (bear crawl): sprijin pe palme și pe vârfurile picioarelor, cu bazinul sus (corpul în formă de V întors) și capul jos.
+- Trunchiul nu mai atinge solul, iar gleznele stau pe sol.
+- Bazinul rămâne sub plafonul de 0.65 m.
+- Față de v1 (alunecare pe burtă), e un mers patruped real, potrivit pentru goluri de ~0.6–0.7 m. E și stilul de târâre folosit de oameni când nu trebuie să stea complet lipiți de sol.
+- Ce se poate rafina: brațele sunt foarte depărtate lateral, iar pentru goluri mai joase (<0.5 m) ar trebui un mers în patru labe pe genunchi, cu un plafon mai jos (v3, opțional).
