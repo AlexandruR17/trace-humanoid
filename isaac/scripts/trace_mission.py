@@ -1,4 +1,4 @@
-"""Misiunea TRACE în clădirea prăbușită: un G1 trece prin coridor până la victimă, schimbând singur politica.
+"""Misiunea TRACE în blocul prăbușit: un G1 ajunge până la victimă, schimbând singur politica.
 
 Automatul de stări:
   MERS     (politica MultiMode)  mers în picioare; sub placa de 1.15 m se ghemuiește singur (comanda de înălțime
@@ -9,6 +9,7 @@ Automatul de stări:
 
 Rulare (din C:\\dev\\IsaacLab):
     uv run --extra isaacsim python C:\\dev\\trace-humanoid\\isaac\\scripts\\trace_mission.py --viz kit physics=isaacsim_physx
+  opțiuni: --scene coridor (scena simplă de test), --free_camera (cameră liberă)
 
 La final, traseul (timp, mod, poziție, spațiu liber, comenzi) e salvat în logs/trace_mission/<data_ora>.csv.
 """
@@ -30,6 +31,10 @@ parser.add_argument(
 )
 parser.add_argument("--no_real_time", action="store_true", help="nu încetini simularea la timp real")
 parser.add_argument(
+    "--scene", choices=["cartier", "coridor"], default="cartier",
+    help="cartier = blocul prăbușit într-un cartier din București; coridor = scena simplă de test",
+)
+parser.add_argument(
     "--free_camera", action="store_true", help="camera nu mai urmărește robotul (o poți mișca liber cu mouse-ul)"
 )
 parser.add_argument("--max_time", type=float, default=300.0, help="durata maximă a misiunii [s]")
@@ -48,7 +53,6 @@ import isaaclab.utils.math as math_utils  # noqa: E402
 from isaaclab_tasks.utils import parse_env_cfg  # noqa: E402
 
 import trace_isaac.tasks  # noqa: E402, F401  (înregistrează TRACE-G1-Mission)
-from trace_isaac.tasks.mission.mission_env_cfg import BUILDING, VICTIM_OFFSET  # noqa: E402
 from trace_isaac.tasks.multimode.mdp import ceiling_clearance, ground_height  # noqa: E402
 
 # praguri ale automatului (aceleași ca în planificatorul TRACE)
@@ -73,12 +77,14 @@ def wrap(a: float) -> float:
 
 
 def main():
-    env_cfg = parse_env_cfg("TRACE-G1-Mission", device=args_cli.device, num_envs=1, overrides=hydra_overrides)
+    task = "TRACE-G1-Mission" if args_cli.scene == "cartier" else "TRACE-G1-Mission-Corridor"
+    env_cfg = parse_env_cfg(task, device=args_cli.device, num_envs=1, overrides=hydra_overrides)
     if args_cli.free_camera:
-        # cameră fixă deasupra coridorului (start la x = -11.5 m în lume); se poate mișca liber
+        # cameră fixă deasupra scenei; se poate mișca liber cu mouse-ul
         from isaaclab.envs import ViewerCfg
 
-        env_cfg.viewer = ViewerCfg(eye=(-15.0, -7.0, 7.0), lookat=(-6.0, 0.0, 0.0), origin_type="world")
+        eye, lookat = env_cfg.free_camera
+        env_cfg.viewer = ViewerCfg(eye=eye, lookat=lookat, origin_type="world")
     with launch_simulation(env_cfg, args_cli):
         env = instantiate(env_cfg)
         dev = env.device
@@ -102,7 +108,7 @@ def main():
         print("[TRACE] toate cele trei politici acceptă observațiile; pornesc misiunea.")
 
         origin = env.scene.env_origins[0]
-        goal = origin + torch.tensor(VICTIM_OFFSET, device=dev)
+        goal = origin + torch.tensor(env_cfg.victim_offset, device=dev)
         corridor_y = origin[1].item()
         dt = env.step_dt
 
@@ -197,9 +203,7 @@ def main():
         for te, st, why in events:
             print(f"   t={te:6.2f} s  {st:9s} {why}")
         print(f"[TRACE] traseu salvat în {out}")
-        print(f"[TRACE] zonele scenei (x față de start): ghemuit {BUILDING.crouch_zone[0]-BUILDING.start_x:.1f}–"
-              f"{BUILDING.crouch_zone[1]-BUILDING.start_x:.1f} m, târâre {BUILDING.crawl_zone[0]-BUILDING.start_x:.1f}–"
-              f"{BUILDING.crawl_zone[1]-BUILDING.start_x:.1f} m, victimă la {VICTIM_OFFSET[0]:.1f} m")
+        print(f"[TRACE] zonele scenei (x față de start): {env_cfg.zones}, victimă la {env_cfg.victim_offset[0]:.1f} m")
         env.close()
 
 

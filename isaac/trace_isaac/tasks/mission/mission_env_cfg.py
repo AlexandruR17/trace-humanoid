@@ -1,4 +1,4 @@
-"""TRACE-G1-Mission: scena clădirii prăbușite, cu un singur robot condus de automatul de misiune.
+"""TRACE-G1-Mission: misiunea completă, cu un singur robot condus de automatul de misiune.
 
 Nu se antrenează nimic aici. Mediul calculează, la fiecare pas, observațiile pentru TOATE cele trei politici
 (câte un grup de observații, identic cu cel din antrenament), iar scriptul `scripts/trace_mission.py`
@@ -6,12 +6,15 @@ alege politica activă după starea misiunii:
   - `multimode`: mers / ghemuit (politica A1);
   - `standup`:   ridicare după cădere sau după târâre (politica A3);
   - `crawl`:     târâre sub plăci foarte joase (politica A5).
-Toate folosesc același spațiu de acțiuni (poziții țintă pentru cele 37 de articulații).
+
+Două scene:
+  - `TRACE-G1-Mission`:          cartier în stil bucureștean cu un bloc P+4 prăbușit (`site.py` + `city.py`);
+  - `TRACE-G1-Mission-Corridor`: coridorul simplu de test (`building.py`).
 """
 import copy
 
 import isaaclab.sim as sim_utils
-from isaaclab.assets import RigidObjectCfg
+from isaaclab.assets import AssetBaseCfg, RigidObjectCfg
 from isaaclab.envs import ViewerCfg
 from isaaclab.managers import EventTermCfg as EventTerm
 from isaaclab.managers import ObservationGroupCfg as ObsGroup
@@ -27,27 +30,27 @@ from ..multimode.multimode_env_cfg import TraceG1MultiModeEnvCfg, TraceSceneCfg
 from ..standup.standup_env_cfg import TraceG1StandUpEnvCfg
 from . import mdp as ms_mdp
 from .building import CollapsedBuildingTerrainCfg
+from .city import BucharestDistrictCfg
+from .site import CollapsedBlockSiteCfg
 
-BUILDING = CollapsedBuildingTerrainCfg(proportion=1.0)
-# poziția victimei față de punctul de start (originea mediului)
-VICTIM_OFFSET = (
-    BUILDING.victim_pos[0] - BUILDING.start_x,
-    BUILDING.victim_pos[1] - BUILDING.size[1] / 2.0,
-    BUILDING.victim_pos[2],
-)
 
-BUILDING_TERRAIN = TerrainGeneratorCfg(
-    size=BUILDING.size,
-    border_width=1.0,
-    num_rows=1,
-    num_cols=1,
-    horizontal_scale=0.1,
-    vertical_scale=0.005,
-    slope_threshold=0.75,
-    use_cache=False,
-    curriculum=False,
-    sub_terrains={"building": BUILDING},
-)
+def _generator(sub_terrain) -> TerrainGeneratorCfg:
+    return TerrainGeneratorCfg(
+        size=sub_terrain.size,
+        border_width=1.0,
+        num_rows=1,
+        num_cols=1,
+        horizontal_scale=0.1,
+        vertical_scale=0.005,
+        slope_threshold=0.75,
+        use_cache=False,
+        curriculum=False,
+        sub_terrains={"scene": sub_terrain},
+    )
+
+
+SITE = CollapsedBlockSiteCfg(proportion=1.0)
+CORRIDOR = CollapsedBuildingTerrainCfg(proportion=1.0)
 
 
 @configclass
@@ -67,6 +70,11 @@ class MissionSceneCfg(TraceSceneCfg):
 
 
 @configclass
+class DistrictSceneCfg(MissionSceneCfg):
+    city = AssetBaseCfg(prim_path="/World/City", spawn=BucharestDistrictCfg())
+
+
+@configclass
 class MissionObservationsCfg:
     multimode: ObsGroup = None
     standup: ObsGroup = None
@@ -81,16 +89,36 @@ def _policy_obs(env_cfg) -> ObsGroup:
 
 @configclass
 class TraceG1MissionEnvCfg(TraceG1MultiModeEnvCfg):
-    scene: MissionSceneCfg = MissionSceneCfg(num_envs=1, env_spacing=2.5)
+    """Cartierul cu blocul prăbușit."""
+
+    scene: DistrictSceneCfg = DistrictSceneCfg(num_envs=1, env_spacing=2.5)
     observations: MissionObservationsCfg = MissionObservationsCfg()
+
+    # informații folosite de scriptul de misiune
+    victim_offset: tuple = (
+        SITE.victim_pos[0] - SITE.start_x,
+        SITE.victim_pos[1],
+        SITE.victim_pos[2],
+    )
+    zones: str = (
+        f"ghemuit {SITE.crouch_x[0] - SITE.start_x:.1f}–{SITE.crouch_x[1] - SITE.start_x:.1f} m, "
+        f"târâre {SITE.crawl_x[0] - SITE.start_x:.1f}–{SITE.crawl_x[1] - SITE.start_x:.1f} m, "
+        f"cameră {SITE.room_x[0] - SITE.start_x:.1f}–{SITE.room_x[1] - SITE.start_x:.1f} m"
+    )
+    free_camera: tuple = ((-48.0, -38.0, 26.0), (-4.0, 0.0, 2.0))
+
+    def _scene_terrain(self):
+        self.scene.terrain.terrain_generator = _generator(SITE)
+        # beton în loc de gresia din mediile de antrenament
+        self.scene.terrain.visual_material = sim_utils.PreviewSurfaceCfg(diffuse_color=(0.58, 0.56, 0.53))
 
     def __post_init__(self):
         super().__post_init__()
         self.episode_length_s = 600.0
         self.scene.num_envs = 1
 
-        # scena: clădirea prăbușită, robotul complet cu cuplurile reale (același robot pentru toate politicile)
-        self.scene.terrain.terrain_generator = BUILDING_TERRAIN
+        # scena; robotul complet cu cuplurile reale (același robot pentru toate politicile)
+        self._scene_terrain()
         self.scene.terrain.max_init_terrain_level = None
         self.scene.robot = replace(G1_REALISTIC_CFG, prim_path="{ENV_REGEX_NS}/Robot")
         self.curriculum.terrain_levels = None
@@ -108,7 +136,7 @@ class TraceG1MissionEnvCfg(TraceG1MultiModeEnvCfg):
         # terminări: doar timpul (căderile le tratează automatul de misiune)
         self.terminations.base_contact = None
 
-        # evenimente: start în picioare, cu fața spre capătul coridorului; fără perturbații
+        # evenimente: start în picioare, cu fața spre +x; fără perturbații
         self.events.add_base_mass = None
         self.events.push_robot = None
         self.events.base_external_force_torque = None
@@ -119,8 +147,28 @@ class TraceG1MissionEnvCfg(TraceG1MultiModeEnvCfg):
         self.events.place_victim = EventTerm(
             func=ms_mdp.place_relative_to_origin,
             mode="reset",
-            params={"offset": VICTIM_OFFSET, "asset_cfg": SceneEntityCfg("victim")},
+            params={"offset": self.victim_offset, "asset_cfg": SceneEntityCfg("victim")},
         )
 
         # camera urmărește robotul (din spate-stânga, ușor de sus)
         self.viewer = ViewerCfg(eye=(-3.0, 2.5, 2.0), lookat=(1.0, 0.0, 0.3), origin_type="asset_root", asset_name="robot")
+
+
+@configclass
+class TraceG1MissionCorridorEnvCfg(TraceG1MissionEnvCfg):
+    """Coridorul simplu de test (fără cartier)."""
+
+    scene: MissionSceneCfg = MissionSceneCfg(num_envs=1, env_spacing=2.5)
+    victim_offset: tuple = (
+        CORRIDOR.victim_pos[0] - CORRIDOR.start_x,
+        CORRIDOR.victim_pos[1] - CORRIDOR.size[1] / 2.0,
+        CORRIDOR.victim_pos[2],
+    )
+    zones: str = (
+        f"ghemuit {CORRIDOR.crouch_zone[0] - CORRIDOR.start_x:.1f}–{CORRIDOR.crouch_zone[1] - CORRIDOR.start_x:.1f} m, "
+        f"târâre {CORRIDOR.crawl_zone[0] - CORRIDOR.start_x:.1f}–{CORRIDOR.crawl_zone[1] - CORRIDOR.start_x:.1f} m"
+    )
+    free_camera: tuple = ((-15.0, -7.0, 7.0), (-6.0, 0.0, 0.0))
+
+    def _scene_terrain(self):
+        self.scene.terrain.terrain_generator = _generator(CORRIDOR)

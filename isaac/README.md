@@ -20,7 +20,7 @@ Instalarea e „editabilă”: după `git pull` în `trace-humanoid` modificări
 | `TRACE-G1-MultiMode` | mers în picioare și ghemuit, după comanda de înălțime a bazinului și tavanul din față |
 | `TRACE-G1-StandUp` | ridicare de jos după cădere (de pe burtă, de pe spate sau de pe o parte) |
 | `TRACE-G1-Crawl` | târâre pe burtă / în patru labe sub un plafon jos, după comanda de viteză |
-| `TRACE-G1-Mission` | scena clădirii prăbușite (fără antrenament): misiunea completă cu cele trei politici |
+| `TRACE-G1-Mission` | cartier din București cu un bloc prăbușit (fără antrenament): misiunea completă cu cele trei politici |
 
 ### TRACE-G1-MultiMode
 
@@ -82,32 +82,45 @@ Metrici de urmărit: `Episode_Reward/crawl_lin_vel` (max 1.5), `Episode_Reward/c
 În v2 (corpul ridicat, în patru labe) se adaugă `Episode_Reward/torso_lift` (max 1), `belly_contact` și `feet_high` (spre 0).
 
 
-## Misiunea în clădirea prăbușită (`TRACE-G1-Mission`)
+## Misiunea în blocul prăbușit (`TRACE-G1-Mission`)
 
-Scena (`trace_isaac/tasks/mission/building.py`) e un coridor de 3 m × 23.5 m cu pereți parțial prăbușiți. Pe traseu:
+**Harta**: un cartier în stil bucureștean (`trace_isaac/tasks/mission/city.py`). Conține:
+
+- blocuri P+4 și P+10 cu balcoane (multe închise cu geam), aparate de aer condiționat, intrări de scară, camere ale liftului pe acoperiș;
+- un bloc-turn, un bulevard cu 2 × 2 benzi, o stradă laterală, mașini parcate, copaci și stâlpi;
+- la intervenție, o autospecială de pompieri și o ambulanță.
+
+Cartierul e doar decor, fără coliziuni.
+
+**Zona de intervenție** (`site.py`): un bloc P+4 al cărui tronson s-a prăbușit „în clătite”. Tronsonul vecin a rămas în picioare, cu plăcile rupte. Robotul pornește din curtea blocului (x = −17 m) și urmează traseul:
 
 | x față de start | Zonă | Spațiu liber | Mod așteptat |
 |---|---|---|---|
-| 0 – 5 m | zona A, moloz mărunt | cer liber | mers |
-| 5 – 9.5 m | zona B, placă prăbușită | 1.15 m | ghemuit |
-| 10.5 – 14.5 m | zona C, placă foarte joasă | 0.75 m | târâre |
-| 14.5 – 22.5 m | camera victimei | cer liber | ridicare, apoi mers |
+| 0 – 7 m | curtea blocului, moloz | cer liber | mers |
+| 7 – 11.5 m | gol sub placa etajului 1 | 1.15 m | ghemuit |
+| 11.5 – 12.5 m | fisură | ~2.8 m | mers ghemuit |
+| 12.5 – 16.5 m | gol foarte strâmt | 0.75 m | târâre |
+| 16.5 – 24.5 m | camera rămasă întreagă la parter | 2.3 m | ridicare, apoi mers |
 
-Victima e o capsulă de mărimea unui om, la ~19.5 m de start.
+Victima e la 21.5 m de start, în cameră.
 
-Scriptul `scripts/trace_mission.py` încarcă cele trei politici exportate (`exported/policy.pt` din folderele din
+Pentru teste rapide există și scena simplă `TRACE-G1-Mission-Corridor` (`building.py`), cu opțiunea `--scene coridor`.
+
+**Scriptul** `scripts/trace_mission.py` încarcă cele trei politici exportate (`exported/policy.pt` din folderele din
 `docs/antrenamente.md`) și le comută după un automat de stări:
 
 - **MERS** cu MultiMode (ghemuirea e automată, din comanda de înălțime limitată de tavan);
 - **TÂRÂRE** cu Crawl, când spațiul liber din față < 0.95 m;
-- **RIDICARE** cu StandUp, după 2 s de cer liber deasupra sau după o cădere;
+- **RIDICARE** cu StandUp, după 2 s de spațiu liber > 1.6 m deasupra sau după o cădere;
 - **GĂSIT**: oprire la 1.3 m de victimă.
 
 ```bat
 cd C:\dev\IsaacLab
 uv run --extra isaacsim python C:\dev\trace-humanoid\isaac\scripts\trace_mission.py --viz kit physics=isaacsim_physx
-:: cu cameră liberă (nu mai urmărește robotul):
+:: cu cameră liberă, de sus, peste tot cartierul:
 uv run --extra isaacsim python C:\dev\trace-humanoid\isaac\scripts\trace_mission.py --free_camera --viz kit physics=isaacsim_physx
+:: scena simplă de test:
+uv run --extra isaacsim python C:\dev\trace-humanoid\isaac\scripts\trace_mission.py --scene coridor --viz kit physics=isaacsim_physx
 ```
 
 În consolă apar tranzițiile (`[TRACE] t=... MERS -> TARARE ...`). La final se scrie traseul în `logs\trace_mission\<data_ora>.csv`.
