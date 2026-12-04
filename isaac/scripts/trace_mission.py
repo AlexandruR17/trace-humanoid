@@ -1,0 +1,198 @@
+"""Misiunea TRACE în clădirea prăbușită: un G1 trece prin coridor până la victimă, schimbând singur politica.
+
+Automatul de stări:
+  MERS     (politica MultiMode)  mers în picioare; sub placa de 1.15 m se ghemuiește singur (comanda de înălțime
+                                 e limitată automat după tavanul văzut de scanerul de tavan).
+  TARARE   (politica Crawl)      când spațiul liber din față scade sub 0.95 m.
+  RIDICARE (politica StandUp)    după ce iese de sub placă (cer liber deasupra timp de 2 s) sau după o cădere.
+  GASIT                          la 1.3 m de victimă: se oprește.
+
+Rulare (din C:\\dev\\IsaacLab):
+    uv run --extra isaacsim python C:\\dev\\trace-humanoid\\isaac\\scripts\\trace_mission.py --viz kit physics=isaacsim_physx
+
+La final, traseul (timp, mod, poziție, spațiu liber, comenzi) e salvat în logs/trace_mission/<data_ora>.csv.
+"""
+import argparse
+
+from isaaclab.app import add_launcher_args, launch_simulation
+from isaaclab.utils import instantiate
+
+LOGS = "logs/rsl_rl"
+parser = argparse.ArgumentParser(description="Misiunea TRACE în clădirea prăbușită.")
+parser.add_argument(
+    "--multimode", default=f"{LOGS}/trace_g1_multimode/2026-12-03_00-10-49/exported/policy.pt", help="politica de mers"
+)
+parser.add_argument(
+    "--standup", default=f"{LOGS}/trace_g1_standup/2026-12-03_19-07-12/exported/policy.pt", help="politica de ridicare"
+)
+parser.add_argument(
+    "--crawl", default=f"{LOGS}/trace_g1_crawl/2026-12-04_18-27-20/exported/policy.pt", help="politica de târâre"
+)
+parser.add_argument("--no_real_time", action="store_true", help="nu încetini simularea la timp real")
+parser.add_argument("--max_time", type=float, default=300.0, help="durata maximă a misiunii [s]")
+add_launcher_args(parser)
+args_cli, hydra_overrides = parser.parse_known_args()
+
+import csv  # noqa: E402
+import math  # noqa: E402
+import os  # noqa: E402
+import time  # noqa: E402
+from datetime import datetime  # noqa: E402
+
+import torch  # noqa: E402
+
+import isaaclab.utils.math as math_utils  # noqa: E402
+from isaaclab_tasks.utils import parse_env_cfg  # noqa: E402
+
+import trace_isaac.tasks  # noqa: E402, F401  (înregistrează TRACE-G1-Mission)
+from trace_isaac.tasks.mission.mission_env_cfg import BUILDING, VICTIM_OFFSET  # noqa: E402
+from trace_isaac.tasks.multimode.mdp import ceiling_clearance, ground_height  # noqa: E402
+
+# praguri ale automatului (aceleași ca în planificatorul TRACE)
+CRAWL_BELOW = 0.95  # spațiu liber [m] sub care robotul trece la târâre
+OPEN_ABOVE = 1.60  # spațiu liber [m] considerat „cer liber”
+OPEN_TIME = 2.0  # [s] de cer liber înainte de ridicare
+STAND_HEIGHT, STAND_UPRIGHT, STAND_TIME = 0.62, 0.95, 1.0
+FALL_HEIGHT, FALL_TIME = 0.40, 0.5
+GOAL_RADIUS = 1.3
+
+
+def load_policy(path: str, device: str):
+    path = os.path.abspath(path)
+    if not os.path.isfile(path):
+        raise FileNotFoundError(f"Nu găsesc politica: {path}\n(rulează întâi `play` pentru task-ul respectiv, care o exportă)")
+    print(f"[TRACE] politică: {path}")
+    return torch.jit.load(path, map_location=device)
+
+
+def wrap(a: float) -> float:
+    return (a + math.pi) % (2 * math.pi) - math.pi
+
+
+def main():
+    env_cfg = parse_env_cfg("TRACE-G1-Mission", device=args_cli.device, num_envs=1, overrides=hydra_overrides)
+    with launch_simulation(env_cfg, args_cli):
+        env = instantiate(env_cfg)
+        dev = env.device
+        policies = {
+            "multimode": load_policy(args_cli.multimode, dev),
+            "standup": load_policy(args_cli.standup, dev),
+            "crawl": load_policy(args_cli.crawl, dev),
+        }
+        robot = env.scene["robot"]
+        vel_cmd = env.command_manager.get_term("base_velocity")
+        torso_id = robot.find_bodies("torso_link")[0][0]
+        print(f"[TRACE] robot: {robot.num_joints} articulații, acțiuni: {env.action_manager.total_action_dim}")
+
+        obs, _ = env.reset()
+        for name, pol in policies.items():  # verificare de dimensiuni înainte de start
+            try:
+                with torch.inference_mode():
+                    pol(obs[name])
+            except Exception as e:  # noqa: BLE001
+                raise RuntimeError(f"Politica `{name}` nu acceptă observațiile ({obs[name].shape[1]} valori): {e}")
+        print("[TRACE] toate cele trei politici acceptă observațiile; pornesc misiunea.")
+
+        origin = env.scene.env_origins[0]
+        goal = origin + torch.tensor(VICTIM_OFFSET, device=dev)
+        corridor_y = origin[1].item()
+        dt = env.step_dt
+
+        state, t, t_state, t_open, t_stand, t_fall = "MERS", 0.0, 0.0, 0.0, 0.0, 0.0
+        events = [(0.0, "MERS", "start")]
+        rows = []
+
+        def switch(new: str, why: str):
+            nonlocal state, t_state, t_open, t_stand, t_fall
+            print(f"[TRACE] t={t:6.2f} s  {state} -> {new}  ({why})")
+            events.append((t, new, why))
+            state, t_state, t_open, t_stand, t_fall = new, 0.0, 0.0, 0.0, 0.0
+
+        wall0 = time.time()
+        with torch.inference_mode():
+            while env.sim.is_running() and t < args_cli.max_time:
+                pos = robot.data.root_pos_w.torch[0]
+                h = (pos[2] - ground_height(env)[0]).item()
+                g_z = robot.data.projected_gravity_b.torch[0, 2].item()
+                upright = (1.0 - g_z) / 2.0
+                clear = ceiling_clearance(env)[0].item()
+                dist = torch.linalg.norm((goal - pos)[:2]).item()
+
+                # direcția „înainte”: bazinul la mers, capul (axa trunchiului) la târâre
+                if state == "TARARE":
+                    up = math_utils.quat_apply(
+                        robot.data.body_quat_w.torch[0, torso_id], torch.tensor([0.0, 0.0, 1.0], device=dev)
+                    )
+                    heading = math.atan2(up[1].item(), up[0].item())
+                else:
+                    heading = robot.data.heading_w.torch[0].item()
+
+                # --- tranziții
+                if state != "GASIT" and dist < GOAL_RADIUS:
+                    switch("GASIT", f"victimă la {dist:.2f} m")
+                elif state == "MERS":
+                    t_fall = t_fall + dt if (h < FALL_HEIGHT or upright < 0.8) else 0.0
+                    if clear < CRAWL_BELOW:
+                        switch("TARARE", f"spațiu liber {clear:.2f} m")
+                    elif t_fall > FALL_TIME:
+                        switch("RIDICARE", "cădere")
+                elif state == "TARARE":
+                    t_open = t_open + dt if clear > OPEN_ABOVE else 0.0
+                    if t_open > OPEN_TIME:
+                        switch("RIDICARE", "a ieșit de sub placă")
+                elif state == "RIDICARE":
+                    t_stand = t_stand + dt if (h > STAND_HEIGHT and upright > STAND_UPRIGHT) else 0.0
+                    if clear < CRAWL_BELOW:
+                        switch("TARARE", "tavan prea jos pentru ridicare")
+                    elif t_stand > STAND_TIME:
+                        switch("MERS", "în picioare")
+
+                # --- comenzi: țintă la 2 m în față pe axa coridorului, apoi victima
+                tx = min(pos[0].item() + 2.0, goal[0].item())
+                ty = corridor_y if tx < goal[0].item() else goal[1].item()
+                err = wrap(math.atan2(ty - pos[1].item(), tx - pos[0].item()) - heading)
+                if state == "MERS":
+                    vx = (0.6 if clear > 1.45 else 0.35) * max(0.0, math.cos(err))
+                    wz = max(-0.8, min(0.8, 1.5 * err))
+                elif state == "TARARE":
+                    vx, wz = 0.3 * max(0.0, math.cos(err)), max(-0.5, min(0.5, 1.5 * err))
+                else:
+                    vx, wz = 0.0, 0.0
+                vel_cmd.set(vx, 0.0, wz)
+
+                policy = {"MERS": "multimode", "GASIT": "multimode", "TARARE": "crawl", "RIDICARE": "standup"}[state]
+                if state == "GASIT" and events[-2][1] == "TARARE":
+                    policy = "crawl"
+                obs, _, _, _, _ = env.step(policies[policy](obs[policy]))
+
+                rows.append(
+                    (round(t, 3), state, *(round(v, 3) for v in (pos[0] - origin[0], pos[1] - origin[1], h)),
+                     round(min(clear, 9.99), 3), round(vx, 3), round(wz, 3))
+                )
+                t += dt
+                t_state += dt
+                if not args_cli.no_real_time:
+                    lag = wall0 + t - time.time()
+                    if lag > 0:
+                        time.sleep(lag)
+
+        # --- jurnal
+        out_dir = os.path.abspath(os.path.join("logs", "trace_mission"))
+        os.makedirs(out_dir, exist_ok=True)
+        out = os.path.join(out_dir, datetime.now().strftime("%Y-%m-%d_%H-%M-%S") + ".csv")
+        with open(out, "w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(["t", "mod", "x", "y", "h_bazin", "spatiu_liber", "vx_cmd", "wz_cmd"])
+            w.writerows(rows)
+        print("\n[TRACE] rezumat misiune:")
+        for te, st, why in events:
+            print(f"   t={te:6.2f} s  {st:9s} {why}")
+        print(f"[TRACE] traseu salvat în {out}")
+        print(f"[TRACE] zonele scenei (x față de start): ghemuit {BUILDING.crouch_zone[0]-BUILDING.start_x:.1f}–"
+              f"{BUILDING.crouch_zone[1]-BUILDING.start_x:.1f} m, târâre {BUILDING.crawl_zone[0]-BUILDING.start_x:.1f}–"
+              f"{BUILDING.crawl_zone[1]-BUILDING.start_x:.1f} m, victimă la {VICTIM_OFFSET[0]:.1f} m")
+        env.close()
+
+
+if __name__ == "__main__":
+    main()

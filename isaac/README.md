@@ -20,6 +20,7 @@ Instalarea e „editabilă”: după `git pull` în `trace-humanoid` modificări
 | `TRACE-G1-MultiMode` | mers în picioare și ghemuit, după comanda de înălțime a bazinului și tavanul din față |
 | `TRACE-G1-StandUp` | ridicare de jos după cădere (de pe burtă, de pe spate sau de pe o parte) |
 | `TRACE-G1-Crawl` | târâre pe burtă / în patru labe sub un plafon jos, după comanda de viteză |
+| `TRACE-G1-Mission` | scena clădirii prăbușite (fără antrenament): misiunea completă cu cele trei politici |
 
 ### TRACE-G1-MultiMode
 
@@ -79,3 +80,32 @@ uv run --extra isaacsim isaaclab play --rl_library rsl_rl --task TRACE-G1-Crawl 
 Metrici de urmărit: `Episode_Reward/crawl_lin_vel` (max 1.5), `Episode_Reward/ceiling` (spre 0),
 `Episode_Reward/chest_down` (max 0.5) și `Episode_Reward/track_ang_vel_z_exp` (max 1).
 În v2 (corpul ridicat, în patru labe) se adaugă `Episode_Reward/torso_lift` (max 1), `belly_contact` și `feet_high` (spre 0).
+
+
+## Misiunea în clădirea prăbușită (`TRACE-G1-Mission`)
+
+Scena (`trace_isaac/tasks/mission/building.py`) e un coridor de 3 m × 23.5 m cu pereți parțial prăbușiți. Pe traseu:
+
+| x față de start | Zonă | Spațiu liber | Mod așteptat |
+|---|---|---|---|
+| 0 – 5 m | zona A, moloz mărunt | cer liber | mers |
+| 5 – 9.5 m | zona B, placă prăbușită | 1.15 m | ghemuit |
+| 10.5 – 14.5 m | zona C, placă foarte joasă | 0.75 m | târâre |
+| 14.5 – 22.5 m | camera victimei | cer liber | ridicare, apoi mers |
+
+Victima e o capsulă de mărimea unui om, la ~19.5 m de start.
+
+Scriptul `scripts/trace_mission.py` încarcă cele trei politici exportate (`exported/policy.pt` din folderele din
+`docs/antrenamente.md`) și le comută după un automat de stări:
+
+- **MERS** cu MultiMode (ghemuirea e automată, din comanda de înălțime limitată de tavan);
+- **TÂRÂRE** cu Crawl, când spațiul liber din față < 0.95 m;
+- **RIDICARE** cu StandUp, după 2 s de cer liber deasupra sau după o cădere;
+- **GĂSIT**: oprire la 1.3 m de victimă.
+
+```bat
+cd C:\dev\IsaacLab
+uv run --extra isaacsim python C:\dev\trace-humanoid\isaac\scripts\trace_mission.py --viz kit physics=isaacsim_physx
+```
+
+În consolă apar tranzițiile (`[TRACE] t=... MERS -> TARARE ...`). La final se scrie traseul în `logs\trace_mission\<data_ora>.csv`.
