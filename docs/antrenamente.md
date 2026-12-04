@@ -287,3 +287,20 @@ Atenție: primul `play` a încărcat din greșeală un antrenament pornit accide
 - Bazinul rămâne sub plafonul de 0.65 m.
 - Față de v1 (alunecare pe burtă), e un mers patruped real, potrivit pentru goluri de ~0.6–0.7 m. E și stilul de târâre folosit de oameni când nu trebuie să stea complet lipiți de sol.
 - Ce se poate rafina: brațele sunt foarte depărtate lateral, iar pentru goluri mai joase (<0.5 m) ar trebui un mers în patru labe pe genunchi, cu un plafon mai jos (v3, opțional).
+
+## Politicile finale folosite în proiect
+
+Toate sunt în `C:\dev\IsaacLab\logs\rsl_rl\`. Copia de siguranță e în `Documents\TRACE_backup\rsl_rl` (361 de fișiere, 1.67 GB, 4.12.2026).
+
+| Mod | Experiment | Folder | Model |
+|---|---|---|---|
+| Mers + ghemuit (A1) | `trace_g1_multimode` | `2026-12-03_00-10-49` | `model_2999.pt` |
+| Ridicare (A3, v2) | `trace_g1_standup` | `2026-12-03_19-07-12` | `model_4498.pt` |
+| Târâre (A5, v2) | `trace_g1_crawl` | `2026-12-04_18-27-20` | `model_2999.pt` |
+
+Variante anterioare, păstrate pentru comparație:
+
+- StandUp v1: `trace_g1_standup/2026-12-03_01-50-10`;
+- Crawl v1: `trace_g1_crawl/2026-12-03_22-20-20`.
+
+Fiecare folder are și `exported/policy.onnx` și `policy.pt`, adică politica exportată pentru rulare fără Isaac Lab (sim-to-sim).
