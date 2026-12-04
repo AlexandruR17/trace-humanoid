@@ -111,7 +111,8 @@ def main():
         wall0 = time.time()
         with torch.inference_mode():
             while env.sim.is_running() and t < args_cli.max_time:
-                pos = robot.data.root_pos_w.torch[0]
+                pos = robot.data.root_pos_w.torch[0].clone()
+                px, py = (pos[0] - origin[0]).item(), (pos[1] - origin[1]).item()
                 h = (pos[2] - ground_height(env)[0]).item()
                 g_z = robot.data.projected_gravity_b.torch[0, 2].item()
                 upright = (1.0 - g_z) / 2.0
@@ -166,7 +167,7 @@ def main():
                 obs, _, _, _, _ = env.step(policies[policy](obs[policy]))
 
                 rows.append(
-                    (round(t, 3), state, *(round(v, 3) for v in (pos[0] - origin[0], pos[1] - origin[1], h)),
+                    (round(t, 3), state, round(px, 3), round(py, 3), round(h, 3),
                      round(min(clear, 9.99), 3), round(vx, 3), round(wz, 3))
                 )
                 t += dt
