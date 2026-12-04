@@ -356,7 +356,7 @@ Clip de 32.7 s cu 16 roboți. La ~24 s are loc o resetare, după care o parte di
 
 - Roboții care pornesc în picioare se lasă în față pe palme și ajung în „mers de urs” în ~1–1.5 s. Niciunul nu cade pe spate. Asta era problema din testul de misiune M1.
 - Mersul în patru labe arată la fel ca la v2: bazinul sus, palmele și vârfurile picioarelor pe sol.
-- Un robot pornit pe spate a avut nevoie de mai multe secunde să se întoarcă. Pornirea pe spate e acum rară la antrenament (15% din căzături), iar în misiune automatul de stări trece oricum pe politica de ridicare dacă robotul cade.
+- Un robot pornit pe spate a avut nevoie de mai multe secunde să se întoarcă. Pornirea pe spate e acum rară la antrenament (15% din căzături). Sub placă politica de târâre se întoarce singură, doar că mai încet. Robotul nu are loc să se ridice acolo, așa că automatul de stări nu trece pe ridicare.
 
 ## A7. TRACE-G1-MultiMode v2 (robotul realist)
 
