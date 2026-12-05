@@ -470,7 +470,7 @@ Corecturi:
 
 ## A8. TRACE-G1-Crawl v4 (moloz și pornire din mers)
 
-Ajustare fină din Crawl v3 (`2026-12-04_21-24-20/model_4499.pt`), 1500 de iterații. Recompensele sunt neschimbate.
+Ajustare fină din Crawl v3 (`2026-12-04_21-24-20/model_4498.pt`), 1500 de iterații. Recompensele sunt neschimbate.
 
 | Ce se schimbă | v3 | v4 |
 |---|---|---|
@@ -503,7 +503,7 @@ Ridicarea după cădere ține cont de spațiu:
 
 ## A9. TRACE-G1-MultiMode v3 (mers ghemuit pe tălpi)
 
-Ajustare fină din MultiMode v2 (`2026-12-04_23-01-05/model_4499.pt`), 1500 de iterații. Motivul: în M2, sub placa de 1.15 m, robotul înainta în genunchi, cu brațele ridicate.
+Ajustare fină din MultiMode v2 (`2026-12-04_23-01-05/model_4498.pt`), 1500 de iterații. Motivul: în M2, sub placa de 1.15 m, robotul înainta în genunchi, cu brațele ridicate.
 
 | Schimbare | v2 | v3 |
 |---|---|---|
@@ -518,9 +518,9 @@ Toate sunt în `C:\dev\IsaacLab\logs\rsl_rl\`. Copia de siguranță e în `Docum
 
 | Mod | Experiment | Folder | Model |
 |---|---|---|---|
-| Mers + ghemuit (A7, v2) | `trace_g1_multimode` | `2026-12-04_23-01-05` | `model_4499.pt` |
+| Mers + ghemuit (A7, v2) | `trace_g1_multimode` | `2026-12-04_23-01-05` | `model_4498.pt` |
 | Ridicare (A3, v2) | `trace_g1_standup` | `2026-12-03_19-07-12` | `model_4498.pt` |
-| Târâre (A6, v3) | `trace_g1_crawl` | `2026-12-04_21-24-20` | `model_4499.pt` |
+| Târâre (A6, v3) | `trace_g1_crawl` | `2026-12-04_21-24-20` | `model_4498.pt` |
 
 Variante anterioare, păstrate pentru comparație:
 
