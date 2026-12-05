@@ -425,6 +425,21 @@ Corectura: automatul de stări calculează spațiul liber din geometria scenei (
 
 Politica de mers (MultiMode) primește în continuare scannerul ca observație. Ea e folosită doar în picioare, unde scannerul funcționează corect.
 
+## M4. Al patrulea test de misiune (spațiu liber din geometrie)
+
+- Comutările greșite din M3 au dispărut. Robotul trece în târâre o singură dată, la intrarea în bloc.
+- Până la intrare robotul merge încet: ~5.5 m în ~30 s (~0.2 m/s), deși i se comandă 0.6 m/s. Trebuie verificat cu jurnalul nou (vezi mai jos).
+- La trecerea în târâre robotul s-a aplecat în față, apoi s-a răsucit și a rămas **șezând**, cu fața spre cameră. Politica de târâre n-a văzut niciodată poziția șezând și nu a mai ieșit din ea.
+
+![Misiunea, test 4: răsturnat după trecerea în târâre](../results/misiune_test4_rasturnat.jpg)
+
+Modificări în `trace_mission.py`:
+
+1. **Detectarea răsturnării în târâre.** Se calculează cât de mult privește pieptul spre sol (`piept_jos`, ~1 în patru labe, ~0 în picioare sau șezând, negativ pe spate). Dacă robotul e jos (h < 0.45 m) și `piept_jos` < 0.3 timp de 1.5 s, trece pe politica de ridicare. După ce stă 1 s în picioare, reia târârea.
+2. **Ieșirea din ridicare** se face doar după ce robotul stă în picioare. Sub o placă unde nu se poate ridica, revine la târâre după 4 s.
+3. **Coborârea în patru labe** se face cu o comandă mică înainte (0.1 m/s), nu cu zero. Așa arată și pornirile din picioare de la antrenament, unde comanda e aproape mereu nenulă.
+4. **Jurnal de diagnostic:** în consolă apare un rând pe secundă cu starea, poziția, înălțimea bazinului, verticalitatea, `piept_jos`, spațiul liber, viteza reală și comanda. Aceleași coloane sunt și în CSV.
+
 ## Politicile finale folosite în proiect
 
 Toate sunt în `C:\dev\IsaacLab\logs\rsl_rl\`. Copia de siguranță e în `Documents\TRACE_backup\rsl_rl` (361 de fișiere, 1.67 GB, 4.12.2026).

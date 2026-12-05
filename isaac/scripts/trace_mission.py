@@ -78,7 +78,9 @@ OPEN_TIME = 2.0  # [s] de cer liber înainte de ridicare
 STAND_HEIGHT, STAND_UPRIGHT, STAND_TIME = 0.62, 0.95, 1.0
 FALL_HEIGHT, FALL_TIME = 0.40, 0.5
 GOAL_RADIUS = 1.3
-CRAWL_SETTLE = 2.0  # [s] la intrarea în târâre: comandă zero, robotul coboară pe loc
+CRAWL_SETTLE = 2.0  # [s] la intrarea în târâre: comandă mică (0.1 m/s), robotul coboară în patru labe
+BAD_TIME = 1.5  # [s] răsturnat (pe spate / șezând) în târâre -> politica de ridicare
+RISE_TIMEOUT = 4.0  # [s] sub o placă joasă, dacă nu reușește să se ridice, revine la târâre
 
 
 def clearance_ahead(viewer, x: float, y: float, direction: float) -> float:
@@ -157,14 +159,15 @@ def main():
         dt = env.step_dt
 
         state, t, t_state, t_open, t_stand, t_fall = "MERS", 0.0, 0.0, 0.0, 0.0, 0.0
+        t_print, t_bad, vx, wz = -1.0, 0.0, 0.0, 0.0
         events = [(0.0, "MERS", "start")]
         rows = []
 
         def switch(new: str, why: str):
-            nonlocal state, t_state, t_open, t_stand, t_fall
+            nonlocal state, t_state, t_open, t_stand, t_fall, t_bad
             print(f"[TRACE] t={t:6.2f} s  {state} -> {new}  ({why})")
             events.append((t, new, why))
-            state, t_state, t_open, t_stand, t_fall = new, 0.0, 0.0, 0.0, 0.0
+            state, t_state, t_open, t_stand, t_fall, t_bad = new, 0.0, 0.0, 0.0, 0.0, 0.0
 
         wall0 = time.time()
         with torch.inference_mode():
@@ -191,6 +194,15 @@ def main():
                 else:
                     heading = robot.data.heading_w.torch[0].item()
                 viewer.update((pos[0].item(), pos[1].item(), pos[2].item()), heading)
+                # pieptul (axa x a trunchiului) spre sol: ~1 în patru labe, ~0 în picioare sau șezând, <0 pe spate
+                chest = -math_utils.quat_apply(
+                    robot.data.body_quat_w.torch[0, torso_id], torch.tensor([1.0, 0.0, 0.0], device=dev)
+                )[2].item()
+                speed = torch.linalg.norm(robot.data.root_lin_vel_w.torch[0, :2]).item()
+                if t - t_print >= 1.0:  # un rând pe secundă în consolă, pentru diagnostic
+                    t_print = t
+                    print(f"[TRACE]   t={t:6.2f} {state:8s} x={px:6.2f} y={py:5.2f} h={h:4.2f} vertical={upright:4.2f} "
+                          f"piept_jos={chest:5.2f} liber={min(clear, 9.99):4.2f} v={speed:4.2f} cmd=({vx:4.2f},{wz:5.2f})")
 
                 # --- tranziții
                 if state != "GASIT" and dist < GOAL_RADIUS:
@@ -203,14 +215,22 @@ def main():
                         switch("RIDICARE", "cădere")
                 elif state == "TARARE":
                     t_open = t_open + dt if clear > OPEN_ABOVE else 0.0
+                    # răsturnat: jos (nu în picioare), dar nu cu pieptul spre sol (pe spate sau șezând)
+                    bad = t_state > CRAWL_SETTLE and h < 0.45 and chest < 0.3
+                    t_bad = t_bad + dt if bad else 0.0
                     if t_open > OPEN_TIME:
                         switch("RIDICARE", "a ieșit de sub placă")
+                    elif t_bad > BAD_TIME:
+                        switch("RIDICARE", f"răsturnat (piept_jos={chest:.2f}), mă ridic și reiau")
                 elif state == "RIDICARE":
                     t_stand = t_stand + dt if (h > STAND_HEIGHT and upright > STAND_UPRIGHT) else 0.0
-                    if clear < CRAWL_BELOW:
-                        switch("TARARE", "tavan prea jos pentru ridicare")
-                    elif t_stand > STAND_TIME:
-                        switch("MERS", "în picioare")
+                    if t_stand > STAND_TIME:
+                        if clear < CRAWL_BELOW:
+                            switch("TARARE", "în picioare, dar tavanul din față e jos")
+                        else:
+                            switch("MERS", "în picioare")
+                    elif clear < CRAWL_BELOW and t_state > RISE_TIMEOUT:
+                        switch("TARARE", "nu se poate ridica sub placă")
 
                 # --- comenzi: țintă la 2 m în față pe axa coridorului, apoi victima
                 tx = min(pos[0].item() + 2.0, goal[0].item())
@@ -220,8 +240,8 @@ def main():
                     vx = (0.6 if clear > 1.45 else 0.35) * max(0.0, math.cos(err))
                     wz = max(-0.8, min(0.8, 1.5 * err))
                 elif state == "TARARE":
-                    if t_state < CRAWL_SETTLE:  # întâi coboară pe loc în poziția de târâre
-                        vx, wz = 0.0, 0.0
+                    if t_state < CRAWL_SETTLE:  # întâi coboară în patru labe, aproape pe loc
+                        vx, wz = 0.1, 0.0
                     else:
                         vx, wz = 0.3 * max(0.0, math.cos(err)), max(-0.5, min(0.5, 1.5 * err))
                 else:
@@ -235,7 +255,8 @@ def main():
 
                 rows.append(
                     (round(t, 3), state, round(px, 3), round(py, 3), round(h, 3),
-                     round(min(clear, 9.99), 3), round(vx, 3), round(wz, 3))
+                     round(min(clear, 9.99), 3), round(vx, 3), round(wz, 3), round(upright, 3), round(chest, 3),
+                     round(speed, 3))
                 )
                 t += dt
                 t_state += dt
@@ -250,7 +271,7 @@ def main():
         out = os.path.join(out_dir, datetime.now().strftime("%Y-%m-%d_%H-%M-%S") + ".csv")
         with open(out, "w", newline="") as f:
             w = csv.writer(f)
-            w.writerow(["t", "mod", "x", "y", "h_bazin", "spatiu_liber", "vx_cmd", "wz_cmd"])
+            w.writerow(["t", "mod", "x", "y", "h_bazin", "spatiu_liber", "vx_cmd", "wz_cmd", "vertical", "piept_jos", "viteza"])
             w.writerows(rows)
         print("\n[TRACE] rezumat misiune:")
         for te, st, why in events:
