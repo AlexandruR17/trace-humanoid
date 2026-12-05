@@ -480,7 +480,30 @@ Ajustare fină din Crawl v3 (`2026-12-04_21-24-20/model_4498.pt`), 1500 de itera
 
 Terenul e în `trace_isaac/tasks/crawl/terrain.py` (`DebrisFieldCfg`). Viteza la pornire e parametrul `stand_speed_range` din `reset_fallen`.
 
-Rezultate: _de completat după antrenament._
+### Rezultate
+
+Iterațiile 4499–5997, în continuarea lui v3. Ultimul model e `model_5997.pt`. Durata: 2874.0 s (~48 min), ~53 600 de pași/s.
+
+| Termen | v3 (podea plată) | v4 (moloz + pornire din mers) |
+|---|---|---|
+| Recompensă medie | 44.7 | 39.1 |
+| `crawl_lin_vel` (max 1.5) | 1.35 | 1.22 |
+| `track_ang_vel_z_exp` (max 1.0) | 0.88 | 0.80 |
+| `torso_lift` (max 1.0) | 0.87 | 0.87 |
+| `chest_down` (max 0.5) | 0.34 | 0.36 |
+| `belly_contact` | −0.003 | −0.007 |
+| `feet_high` | −0.002 | −0.002 |
+| Lungimea episodului | 750 | 750 (toate ajung la final) |
+| Deviația standard a acțiunilor | 0.58 | 0.74 |
+
+### Observații
+
+- Pe moloz urmărirea vitezei scade cu ~10% (1.35 → 1.22). E de așteptat: politica nu vede terenul (nu are scanner) și pașii se mai opresc în pietre.
+- Poziția în patru labe s-a păstrat: trunchiul la aceeași înălțime, pieptul spre sol, contactul cu burta aproape zero.
+- Niciun episod nu se termină înainte de timp, deși 30% dintre roboți pornesc din mers și pe moloz.
+- Deviația acțiunilor a crescut (0.58 → 0.74): pe terenul nou politica explorează din nou mai mult.
+
+
 
 ## Cele patru moduri de deplasare ale misiunii
 
