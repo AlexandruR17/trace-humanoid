@@ -482,6 +482,36 @@ Terenul e în `trace_isaac/tasks/crawl/terrain.py` (`DebrisFieldCfg`). Viteza la
 
 Rezultate: _de completat după antrenament._
 
+## Cele patru moduri de deplasare ale misiunii
+
+Robotul își alege singur modul după spațiul liber de deasupra și din fața lui (calculat din geometria scenei):
+
+| Mod | Politică | Spațiu liber | Comandă |
+|---|---|---|---|
+| 1. MERS (în picioare) | MultiMode | ≥ 1.45 m | 0.6 m/s |
+| 2. GHEMUIT | MultiMode (înălțimea bazinului coborâtă după tavan) | 1.0–1.45 m | 0.35 m/s |
+| 3. PATRU_LABE (târâre „ca animalele”) | Crawl | < 1.0 m | oprire 1 s, coborâre 2 s, apoi 0.3 m/s |
+| 4. RIDICARE după cădere | StandUp sau Crawl | după spațiu | – |
+
+Ridicarea după cădere ține cont de spațiu:
+
+- dacă are loc să stea în picioare (≥ 1.45 m), StandUp îl ridică și reia mersul;
+- dacă a căzut sub o placă, se ridică doar în patru labe, cu Crawl. Politica a fost antrenată să se întoarcă de pe spate pe burtă și să se ridice pe palme (A6). Ridicarea în picioare reîncepe când iese în cer liber;
+- dacă StandUp nu reușește în 4 s și tavanul e jos, revine în patru labe.
+
+În scena misiunii: strada e mod 1, placa de 1.15 m e mod 2, golul de 0.75 m e mod 3, iar camera cu victima (2.3 m) e din nou mod 1.
+
+## A9. TRACE-G1-MultiMode v3 (mers ghemuit pe tălpi)
+
+Ajustare fină din MultiMode v2 (`2026-12-04_23-01-05/model_4499.pt`), 1500 de iterații. Motivul: în M2, sub placa de 1.15 m, robotul înainta în genunchi, cu brațele ridicate.
+
+| Schimbare | v2 | v3 |
+|---|---|---|
+| `knee_contact` (genunchi pe sol, `undesired_contacts`) | – | −1.0 |
+| `joint_deviation_arms` | −0.1 | −0.2 |
+
+Rezultate: _de completat după antrenament._
+
 ## Politicile finale folosite în proiect
 
 Toate sunt în `C:\dev\IsaacLab\logs\rsl_rl\`. Copia de siguranță e în `Documents\TRACE_backup\rsl_rl` (361 de fișiere, 1.67 GB, 4.12.2026).

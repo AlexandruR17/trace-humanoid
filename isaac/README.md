@@ -109,9 +109,10 @@ Pentru teste rapide există și scena simplă `TRACE-G1-Mission-Corridor` (`buil
 **Scriptul** `scripts/trace_mission.py` încarcă cele trei politici exportate (`exported/policy.pt` din folderele din
 `docs/antrenamente.md`) și le comută după un automat de stări:
 
-- **MERS** cu MultiMode (ghemuirea e automată, din comanda de înălțime limitată de tavan);
-- **TÂRÂRE** cu Crawl, când spațiul liber din față < 1.20 m (se schimbă cu `--crawl_below`, de ex. `--crawl_below 0.95` ca să meargă ghemuit sub plăcile de 1.0–1.2 m);
-- **RIDICARE** cu StandUp, după 2 s de spațiu liber > 1.6 m deasupra sau după o cădere;
+- **MERS** cu MultiMode, când spațiul liber e ≥ 1.45 m;
+- **GHEMUIT** cu MultiMode, când spațiul liber e între 1.0 și 1.45 m (bazinul coboară automat după tavan);
+- **PATRU_LABE** cu Crawl, când spațiul liber e < 1.0 m (`--quad_below`): se oprește 1 s, apoi se lasă în patru labe;
+- **RIDICARE** cu StandUp, după 2 s de spațiu liber > 1.6 m sau după o cădere acolo unde are loc să stea în picioare. Dacă a căzut sub o placă, se ridică în patru labe (Crawl);
 - **GĂSIT**: oprire la 1.3 m de victimă.
 
 ```bat

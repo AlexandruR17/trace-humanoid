@@ -10,6 +10,11 @@ Contactul trunchiului/capului cu tavanul încheie episodul (terminarea `base_con
 v2 (după primul test de misiune, unde robotul abia înainta ghemuit sub placa de 1.15 m): robotul complet
 cu limitele reale de cuplu (`G1_REALISTIC_CFG`), același ca la StandUp, Crawl și în misiune.
 v1 fusese antrenat pe `G1_MINIMAL_CFG` (coliziuni reduse, 300 N·m). Fine-tune din v1.
+
+v3 (după testul de misiune M2, unde sub placa de 1.15 m robotul înainta în genunchi, cu brațele ridicate):
+  - penalizare pentru contactul genunchilor cu solul (-1.0);
+  - penalizarea brațelor depărtate de poziția normală dublată (-0.1 -> -0.2);
+  - fine-tune din v2.
 """
 import copy
 
@@ -77,6 +82,12 @@ class TraceRewards(G1Rewards):
     track_base_height_exp = RewTerm(
         func=trace_mdp.track_base_height_exp, weight=1.0, params={"command_name": "base_height", "std": 0.05}
     )
+    # v3: mersul ghemuit se face pe tălpi, nu în genunchi
+    knee_contact = RewTerm(
+        func=mdp.undesired_contacts,
+        weight=-1.0,
+        params={"sensor_cfg": SceneEntityCfg("contact_forces", body_names=".*_knee_link"), "threshold": 1.0},
+    )
 
 
 @configclass
@@ -98,3 +109,5 @@ class TraceG1MultiModeEnvCfg(G1RoughEnvCfg):
         self.scene.ceiling_scanner.update_period = self.decimation * self.sim.dt
         # sub tavan robotul merge mai încet (ca în planificator: 0.35 m/s ghemuit)
         self.commands.base_velocity.ranges.lin_vel_x = (0.0, 0.8)
+        # v3: brațele pe lângă corp (nu ridicate spre tavan)
+        self.rewards.joint_deviation_arms.weight = -0.2

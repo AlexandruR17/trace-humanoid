@@ -1,11 +1,13 @@
 """Misiunea TRACE în blocul prăbușit: un G1 ajunge până la victimă, schimbând singur politica.
 
-Automatul de stări:
-  MERS     (politica MultiMode)  mers în picioare; sub placa de 1.15 m se ghemuiește singur (comanda de înălțime
-                                 e limitată automat după tavanul văzut de scanerul de tavan).
-  TARARE   (politica Crawl)      când spațiul liber din față scade sub 1.20 m (`--crawl_below`).
-  RIDICARE (politica StandUp)    după ce iese de sub placă (cer liber deasupra timp de 2 s) sau după o cădere.
-  GASIT                          la 1.3 m de victimă: se oprește.
+Cele patru moduri de deplasare (se aleg după spațiul liber de deasupra și din față):
+  MERS        (MultiMode)  în picioare, spațiu liber ≥ 1.45 m.
+  GHEMUIT     (MultiMode)  spațiu liber 1.0–1.45 m; înălțimea bazinului e coborâtă automat după tavan.
+  PATRU_LABE  (Crawl)      spațiu liber < 1.0 m (`--quad_below`): se oprește, apoi se lasă în patru labe.
+  RIDICARE    (StandUp)    după o cădere, dacă are loc să stea în picioare (≥ 1.45 m), sau când iese de sub
+                           plăci (cer liber 2 s). Dacă a căzut sub o placă, se „ridică” în patru labe
+                           (politica Crawl știe să se întoarcă de pe spate pe burtă și să se ridice pe palme).
+  GASIT                    la 1.3 m de victimă: se oprește.
 
 Rulare (din C:\\dev\\IsaacLab):
     uv run --extra isaacsim python C:\\dev\\trace-humanoid\\isaac\\scripts\\trace_mission.py --viz kit physics=isaacsim_physx
@@ -32,9 +34,8 @@ parser.add_argument(
     "--free_camera", action="store_true", help="pornește cu camera liberă (tasta C comută oricând urmărirea)"
 )
 parser.add_argument(
-    "--crawl_below", type=float, default=1.20,
-    help="spațiul liber [m] sub care robotul trece la târâre în patru labe (implicit 1.20: orice placă sub care "
-    "ar trebui să meargă ghemuit; cu 0.95 merge ghemuit sub plăcile de 1.0–1.2 m)",
+    "--quad_below", type=float, default=1.0,
+    help="spațiul liber [m] sub care robotul trece în patru labe (între acesta și 1.45 m merge ghemuit)",
 )
 parser.add_argument("--max_time", type=float, default=300.0, help="durata maximă a misiunii [s]")
 add_launcher_args(parser)
@@ -72,7 +73,8 @@ def scene_meshes(scene: str):
     return meshes[1:], (CORRIDOR.size[0] + 2.0, CORRIDOR.size[1] + 2.0)
 
 # praguri ale automatului (aceleași ca în planificatorul TRACE)
-CRAWL_BELOW = args_cli.crawl_below  # spațiu liber [m] sub care robotul trece la târâre
+CRAWL_BELOW = args_cli.quad_below  # spațiu liber [m] sub care robotul trece în patru labe
+CROUCH_BELOW = 1.45  # spațiu liber [m] sub care merge ghemuit (și sub care nu are loc să se ridice în picioare)
 OPEN_ABOVE = 1.60  # spațiu liber [m] considerat „cer liber”
 OPEN_TIME = 2.0  # [s] de cer liber înainte de ridicare
 STAND_HEIGHT, STAND_UPRIGHT, STAND_TIME = 0.62, 0.95, 1.0
@@ -80,8 +82,8 @@ FALL_HEIGHT, FALL_TIME = 0.40, 0.5
 GOAL_RADIUS = 1.3
 CRAWL_SETTLE = 2.0  # [s] la intrarea în târâre: comandă mică (0.1 m/s), robotul coboară în patru labe
 STOP_TIME = 1.0  # [s] oprire în picioare în fața plăcii, înainte de târâre
-BAD_TIME = 1.5  # [s] răsturnat (pe spate / șezând) în târâre -> politica de ridicare
-RISE_TIMEOUT = 4.0  # [s] sub o placă joasă, dacă nu reușește să se ridice, revine la târâre
+BAD_TIME = 1.5  # [s] răsturnat (pe spate / șezând) în patru labe -> ridicare, dacă are loc
+RISE_TIMEOUT = 4.0  # [s] dacă nu reușește să se ridice și tavanul e jos, revine în patru labe
 
 
 def clearance_ahead(viewer, x: float, y: float, direction: float) -> float:
@@ -187,7 +189,7 @@ def main():
                 dist = torch.linalg.norm((goal - pos)[:2]).item()
 
                 # direcția „înainte”: bazinul la mers, capul (axa trunchiului) la târâre
-                if state == "TARARE":
+                if state == "PATRU_LABE":
                     up = math_utils.quat_apply(
                         robot.data.body_quat_w.torch[0, torso_id], torch.tensor([0.0, 0.0, 1.0], device=dev)
                     )
@@ -202,48 +204,55 @@ def main():
                 speed = torch.linalg.norm(robot.data.root_lin_vel_w.torch[0, :2]).item()
                 if t - t_print >= 1.0:  # un rând pe secundă în consolă, pentru diagnostic
                     t_print = t
-                    print(f"[TRACE]   t={t:6.2f} {state:8s} x={px:6.2f} y={py:5.2f} h={h:4.2f} vertical={upright:4.2f} "
+                    print(f"[TRACE]   t={t:6.2f} {state:10s} x={px:6.2f} y={py:5.2f} h={h:4.2f} vertical={upright:4.2f} "
                           f"piept_jos={chest:5.2f} liber={min(clear, 9.99):4.2f} v={speed:4.2f} cmd=({vx:4.2f},{wz:5.2f})")
 
                 # --- tranziții
                 if state != "GASIT" and dist < GOAL_RADIUS:
                     switch("GASIT", f"victimă la {dist:.2f} m")
-                elif state == "MERS":
+                elif state in ("MERS", "GHEMUIT"):
                     t_fall = t_fall + dt if (h < FALL_HEIGHT or upright < 0.8) else 0.0
                     t_stop = t_stop + dt if clear < CRAWL_BELOW else 0.0
-                    if t_stop > STOP_TIME:  # s-a oprit în fața plăcii -> târâre
-                        switch("TARARE", f"spațiu liber {clear:.2f} m")
-                    elif t_fall > FALL_TIME:
-                        switch("RIDICARE", "cădere")
-                elif state == "TARARE":
+                    if t_fall > FALL_TIME:
+                        if clear >= CROUCH_BELOW:
+                            switch("RIDICARE", "cădere")
+                        else:
+                            switch("PATRU_LABE", f"cădere sub placă ({clear:.2f} m): se ridică în patru labe")
+                    elif t_stop > STOP_TIME:  # s-a oprit în fața plăcii joase
+                        switch("PATRU_LABE", f"spațiu liber {clear:.2f} m")
+                    elif state == "MERS" and clear < CROUCH_BELOW:
+                        switch("GHEMUIT", f"spațiu liber {clear:.2f} m")
+                    elif state == "GHEMUIT" and clear >= CROUCH_BELOW + 0.05:
+                        switch("MERS", f"spațiu liber {min(clear, 9.99):.2f} m")
+                elif state == "PATRU_LABE":
                     t_open = t_open + dt if clear > OPEN_ABOVE else 0.0
-                    # răsturnat: jos (nu în picioare), dar nu cu pieptul spre sol (pe spate sau șezând)
+                    # răsturnat: jos, dar nu cu pieptul spre sol (pe spate sau șezând)
                     bad = t_state > CRAWL_SETTLE and h < 0.45 and chest < 0.3
                     t_bad = t_bad + dt if bad else 0.0
                     if t_open > OPEN_TIME:
                         switch("RIDICARE", "a ieșit de sub placă")
-                    elif t_bad > BAD_TIME:
-                        switch("RIDICARE", f"răsturnat (piept_jos={chest:.2f}), mă ridic și reiau")
+                    elif t_bad > BAD_TIME and clear >= CROUCH_BELOW:
+                        switch("RIDICARE", f"răsturnat (piept_jos={chest:.2f}), are loc să se ridice")
                 elif state == "RIDICARE":
                     t_stand = t_stand + dt if (h > STAND_HEIGHT and upright > STAND_UPRIGHT) else 0.0
                     if t_stand > STAND_TIME:
                         if clear < CRAWL_BELOW:
-                            switch("TARARE", "în picioare, dar tavanul din față e jos")
+                            switch("PATRU_LABE", "în picioare, dar tavanul din față e jos")
                         else:
                             switch("MERS", "în picioare")
-                    elif clear < CRAWL_BELOW and t_state > RISE_TIMEOUT:
-                        switch("TARARE", "nu se poate ridica sub placă")
+                    elif clear < CROUCH_BELOW and t_state > RISE_TIMEOUT:
+                        switch("PATRU_LABE", "nu are loc să se ridice")
 
                 # --- comenzi: țintă la 2 m în față pe axa coridorului, apoi victima
                 tx = min(pos[0].item() + 2.0, goal[0].item())
                 ty = corridor_y if tx < goal[0].item() else goal[1].item()
                 err = wrap(math.atan2(ty - pos[1].item(), tx - pos[0].item()) - heading)
-                if state == "MERS":
-                    vx = (0.6 if clear > 1.45 else 0.35) * max(0.0, math.cos(err))
+                if state in ("MERS", "GHEMUIT"):
+                    vx = (0.6 if state == "MERS" else 0.35) * max(0.0, math.cos(err))
                     wz = max(-0.8, min(0.8, 1.5 * err))
                     if clear < CRAWL_BELOW:  # placă joasă în față: întâi se oprește în picioare
                         vx, wz = 0.0, 0.0
-                elif state == "TARARE":
+                elif state == "PATRU_LABE":
                     if t_state < CRAWL_SETTLE:  # întâi coboară în patru labe, aproape pe loc
                         vx, wz = 0.1, 0.0
                     else:
@@ -252,8 +261,9 @@ def main():
                     vx, wz = 0.0, 0.0
                 vel_cmd.set(vx, 0.0, wz)
 
-                policy = {"MERS": "multimode", "GASIT": "multimode", "TARARE": "crawl", "RIDICARE": "standup"}[state]
-                if state == "GASIT" and events[-2][1] == "TARARE":
+                policy = {"MERS": "multimode", "GHEMUIT": "multimode", "GASIT": "multimode",
+                          "PATRU_LABE": "crawl", "RIDICARE": "standup"}[state]
+                if state == "GASIT" and events[-2][1] == "PATRU_LABE":
                     policy = "crawl"
                 obs, _, _, _, _ = env.step(policies[policy](obs[policy]))
 
