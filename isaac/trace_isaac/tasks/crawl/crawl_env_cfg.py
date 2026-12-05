@@ -18,10 +18,17 @@ nu văzuse niciodată nici poziția în picioare, nici pe cea pe spate):
   - 30% din episoade pornesc în picioare (trebuie să coboare singur sub plafonul de 0.65 m);
   - din cele care pornesc căzute, 15% sunt pe spate (trebuie să se întoarcă pe burtă).
   - fine-tune din v2.
+
+v4 (după testul de misiune M5: robotul se împiedica de molozul de la intrarea în bloc și cădea pe spate
+la trecerea din mers în târâre):
+  - teren cu moloz mărunt ca în misiune (8–35 cm, 3–10 cm înălțime) pe 75% din dale;
+  - roboții porniți în picioare au deja viteză înainte de 0–0.6 m/s (vin din mers);
+  - fine-tune din v3.
 """
 from isaaclab.managers import EventTermCfg as EventTerm
 from isaaclab.managers import RewardTermCfg as RewTerm
 from isaaclab.managers import SceneEntityCfg
+from isaaclab.terrains import MeshPlaneTerrainCfg, TerrainGeneratorCfg
 from isaaclab.utils import configclass, replace
 
 from isaaclab_tasks.core.velocity import mdp
@@ -30,6 +37,7 @@ from isaaclab_tasks.core.velocity.config.g1.rough_env_cfg import G1Rewards, G1Ro
 from ...robots import G1_REALISTIC_CFG
 from ..standup import mdp as su_mdp
 from . import mdp as cr_mdp
+from .terrain import DebrisFieldCfg
 
 CEILING_HEIGHT = 0.65  # [m]
 TORSO = SceneEntityCfg("robot", body_names="torso_link")
@@ -69,9 +77,24 @@ class TraceG1CrawlEnvCfg(G1RoughEnvCfg):
         super().__post_init__()
         self.episode_length_s = 15.0
 
-        # scenă: teren plat, robot complet (mâini și genunchi cu coliziuni), fără scaner
-        self.scene.terrain.terrain_type = "plane"
-        self.scene.terrain.terrain_generator = None
+        # scenă (v4): podea cu moloz mărunt ca în misiune (75% din dale) și podea curată (25%),
+        # robot complet (mâini și genunchi cu coliziuni), fără scaner
+        self.scene.terrain.terrain_type = "generator"
+        self.scene.terrain.terrain_generator = TerrainGeneratorCfg(
+            size=(8.0, 8.0),
+            border_width=2.0,
+            num_rows=6,
+            num_cols=10,
+            horizontal_scale=0.1,
+            vertical_scale=0.005,
+            slope_threshold=0.75,
+            use_cache=False,
+            curriculum=False,
+            sub_terrains={
+                "moloz": DebrisFieldCfg(proportion=0.75),
+                "plat": MeshPlaneTerrainCfg(proportion=0.25),
+            },
+        )
         self.scene.height_scanner = None
         self.scene.robot = replace(G1_REALISTIC_CFG, prim_path="{ENV_REGEX_NS}/Robot")
         self.observations.policy.height_scan = None
@@ -110,7 +133,13 @@ class TraceG1CrawlEnvCfg(G1RoughEnvCfg):
         self.events.reset_base = EventTerm(
             func=su_mdp.reset_fallen,
             mode="reset",
-            params={"stand_prob": 0.3, "prone_prob": 0.85, "tilt_noise": 0.3, "side_noise": 0.3},
+            params={
+                "stand_prob": 0.3,
+                "prone_prob": 0.85,
+                "tilt_noise": 0.3,
+                "side_noise": 0.3,
+                "stand_speed_range": (0.0, 0.6),  # v4: pornește din mers, ca în misiune
+            },
         )
         self.events.reset_robot_joints = EventTerm(
             func=mdp.reset_joints_by_offset,

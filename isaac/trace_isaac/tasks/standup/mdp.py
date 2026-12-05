@@ -24,6 +24,7 @@ def reset_fallen(
     tilt_noise: float = 0.4,
     side_noise: float = 0.8,
     prone_prob: float = 0.5,
+    stand_speed_range: tuple[float, float] = (0.0, 0.0),
     asset_cfg: SceneEntityCfg = SceneEntityCfg("robot"),
 ):
     """Așază robotul căzut: pe burtă sau pe spate (pitch ±90°), cu înclinare laterală și yaw aleatoare.
@@ -31,6 +32,8 @@ def reset_fallen(
     Bazinul pornește de la `drop_height_range` deasupra solului și robotul cade în prima secundă,
     deci poziția finală de pe sol e naturală. O fracțiune `stand_prob` pornește în picioare,
     ca politica să învețe și să rămână ridicată. `prone_prob` = probabilitatea de a cădea pe burtă.
+    Roboții porniți în picioare primesc o viteză înainte din `stand_speed_range` [m/s] (ca un robot care
+    tocmai mergea).
     """
     asset = env.scene[asset_cfg.name]
     if isinstance(env_ids, slice):  # la primul reset Isaac Lab trimite slice(None) = toate mediile
@@ -56,9 +59,12 @@ def reset_fallen(
     pos[:, 2] += z
     quat = math_utils.quat_mul(pose[:, 3:7], math_utils.quat_from_euler_xyz(roll, pitch, yaw))
     asset.write_root_pose_to_sim_index(root_pose=torch.cat([pos, quat], dim=-1), env_ids=env_ids)
-    asset.write_root_velocity_to_sim_index(
-        root_velocity=torch.zeros_like(asset.data.default_root_vel.torch[env_ids]), env_ids=env_ids
-    )
+    vel = torch.zeros_like(asset.data.default_root_vel.torch[env_ids])
+    speed = stand_speed_range[0] + torch.rand(n, device=dev) * (stand_speed_range[1] - stand_speed_range[0])
+    speed = torch.where(standing, speed, torch.zeros_like(speed))
+    vel[:, 0] = speed * torch.cos(yaw)
+    vel[:, 1] = speed * torch.sin(yaw)
+    asset.write_root_velocity_to_sim_index(root_velocity=vel, env_ids=env_ids)
 
 
 # --- utilitare ---------------------------------------------------------------------

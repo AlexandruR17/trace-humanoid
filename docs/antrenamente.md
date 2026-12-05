@@ -440,6 +440,48 @@ Modificări în `trace_mission.py`:
 3. **Coborârea în patru labe** se face cu o comandă mică înainte (0.1 m/s), nu cu zero. Așa arată și pornirile din picioare de la antrenament, unde comanda e aproape mereu nenulă.
 4. **Jurnal de diagnostic:** în consolă apare un rând pe secundă cu starea, poziția, înălțimea bazinului, verticalitatea, `piept_jos`, spațiul liber, viteza reală și comanda. Aceleași coloane sunt și în CSV.
 
+## M5. Al cincilea test de misiune (jurnal de diagnostic)
+
+Fragment din jurnal:
+
+```
+t= 9.10 MERS    x=4.74 h=0.78 vertical=1.00 piept_jos=-0.00 liber=9.99 v=0.52 cmd=(0.60, 0.06)
+t=10.12 MERS    x=5.33 h=0.75 vertical=1.00 piept_jos= 0.02 liber=1.41 v=0.56 cmd=(0.35, 0.05)
+t=10.22 s  MERS -> TARARE  (spațiu liber 1.15 m)
+t=11.14 TARARE  x=6.07 h=0.19 vertical=0.53 piept_jos=-0.91 liber=1.15 v=1.25 cmd=(0.10, 0.00)
+t=13.70 s  TARARE -> RIDICARE  (răsturnat (piept_jos=-0.78), mă ridic și reiau)
+t=15.22 RIDICARE x=7.44 h=0.72 vertical=0.90 piept_jos=-0.47 v=0.03
+t=16.24 RIDICARE x=7.33 h=0.42 vertical=0.82 piept_jos= 0.75 v=1.08
+```
+
+- **Mersul e bun:** ~0.55 m/s la o comandă de 0.6 m/s. Încetineala din M4 nu mai apare.
+- **Căderea:** robotul a intrat în târâre în plin mers (0.56 m/s). Politica de târâre s-a împiedicat de o bucată mică de moloz de la intrarea în bloc și, într-o secundă, a căzut pe spate (`piept_jos = −0.91`).
+- **Detectarea răsturnării a funcționat.** Politica de ridicare l-a pus în picioare (h = 0.72 m), dar a căzut din nou, de data asta în față.
+
+Cauze:
+
+1. Crawl a fost antrenat doar pe podea perfect plată. În misiune, la intrare e moloz de 3–8 cm.
+2. La antrenament, roboții porneau din picioare de pe loc. În misiune robotul vine din mers, cu ~0.5 m/s.
+
+Corecturi:
+
+- în script, robotul **se oprește în picioare** 1 s în fața plăcii (`STOP_TIME`), apoi trece în târâre;
+- **Crawl v4** (A8), mai jos.
+
+## A8. TRACE-G1-Crawl v4 (moloz și pornire din mers)
+
+Ajustare fină din Crawl v3 (`2026-12-04_21-24-20/model_4499.pt`), 1500 de iterații. Recompensele sunt neschimbate.
+
+| Ce se schimbă | v3 | v4 |
+|---|---|---|
+| Teren | podea plată | 60 de dale de 8 × 8 m: 75% cu moloz mărunt, 25% plate |
+| Moloz | – | 10–70 de bucăți pe dală (după dificultate), 8–35 × 8–30 cm, 3–8 cm înălțime (15% până la 10 cm), ca în misiune |
+| Pornire în picioare | de pe loc | cu viteză înainte de 0–0.6 m/s |
+
+Terenul e în `trace_isaac/tasks/crawl/terrain.py` (`DebrisFieldCfg`). Viteza la pornire e parametrul `stand_speed_range` din `reset_fallen`.
+
+Rezultate: _de completat după antrenament._
+
 ## Politicile finale folosite în proiect
 
 Toate sunt în `C:\dev\IsaacLab\logs\rsl_rl\`. Copia de siguranță e în `Documents\TRACE_backup\rsl_rl` (361 de fișiere, 1.67 GB, 4.12.2026).

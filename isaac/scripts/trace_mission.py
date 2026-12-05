@@ -79,6 +79,7 @@ STAND_HEIGHT, STAND_UPRIGHT, STAND_TIME = 0.62, 0.95, 1.0
 FALL_HEIGHT, FALL_TIME = 0.40, 0.5
 GOAL_RADIUS = 1.3
 CRAWL_SETTLE = 2.0  # [s] la intrarea în târâre: comandă mică (0.1 m/s), robotul coboară în patru labe
+STOP_TIME = 1.0  # [s] oprire în picioare în fața plăcii, înainte de târâre
 BAD_TIME = 1.5  # [s] răsturnat (pe spate / șezând) în târâre -> politica de ridicare
 RISE_TIMEOUT = 4.0  # [s] sub o placă joasă, dacă nu reușește să se ridice, revine la târâre
 
@@ -159,15 +160,15 @@ def main():
         dt = env.step_dt
 
         state, t, t_state, t_open, t_stand, t_fall = "MERS", 0.0, 0.0, 0.0, 0.0, 0.0
-        t_print, t_bad, vx, wz = -1.0, 0.0, 0.0, 0.0
+        t_print, t_bad, t_stop, vx, wz = -1.0, 0.0, 0.0, 0.0, 0.0
         events = [(0.0, "MERS", "start")]
         rows = []
 
         def switch(new: str, why: str):
-            nonlocal state, t_state, t_open, t_stand, t_fall, t_bad
+            nonlocal state, t_state, t_open, t_stand, t_fall, t_bad, t_stop
             print(f"[TRACE] t={t:6.2f} s  {state} -> {new}  ({why})")
             events.append((t, new, why))
-            state, t_state, t_open, t_stand, t_fall, t_bad = new, 0.0, 0.0, 0.0, 0.0, 0.0
+            state, t_state, t_open, t_stand, t_fall, t_bad, t_stop = new, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
 
         wall0 = time.time()
         with torch.inference_mode():
@@ -209,7 +210,8 @@ def main():
                     switch("GASIT", f"victimă la {dist:.2f} m")
                 elif state == "MERS":
                     t_fall = t_fall + dt if (h < FALL_HEIGHT or upright < 0.8) else 0.0
-                    if clear < CRAWL_BELOW:
+                    t_stop = t_stop + dt if clear < CRAWL_BELOW else 0.0
+                    if t_stop > STOP_TIME:  # s-a oprit în fața plăcii -> târâre
                         switch("TARARE", f"spațiu liber {clear:.2f} m")
                     elif t_fall > FALL_TIME:
                         switch("RIDICARE", "cădere")
@@ -239,6 +241,8 @@ def main():
                 if state == "MERS":
                     vx = (0.6 if clear > 1.45 else 0.35) * max(0.0, math.cos(err))
                     wz = max(-0.8, min(0.8, 1.5 * err))
+                    if clear < CRAWL_BELOW:  # placă joasă în față: întâi se oprește în picioare
+                        vx, wz = 0.0, 0.0
                 elif state == "TARARE":
                     if t_state < CRAWL_SETTLE:  # întâi coboară în patru labe, aproape pe loc
                         vx, wz = 0.1, 0.0
