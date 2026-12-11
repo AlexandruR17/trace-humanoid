@@ -1,8 +1,8 @@
 <div align="center">
 
-# TRACE
+# TRACE · Humanoid Search & Rescue on NVIDIA Isaac
 
-### Autonomous humanoid for post-earthquake search and rescue
+### Autonomous post-earthquake search-and-rescue humanoid on NVIDIA Isaac
 
 **T**hermal-acoustic **R**escue **A**utonomous **C**rawling **E**xplorer
 

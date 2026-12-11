@@ -1,4 +1,4 @@
-# Mediile Isaac Lab ale proiectului TRACE
+# Mediile Isaac Lab ale proiectului TRACE · Humanoid Search & Rescue on NVIDIA Isaac
 
 Pachetul `trace_isaac` se instalează în mediul Isaac Lab (`C:\dev\IsaacLab\.venv`) și își înregistrează
 singur task-urile, deci comenzile `isaaclab train / play / list_envs` le găsesc direct.
