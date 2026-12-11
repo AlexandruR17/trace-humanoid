@@ -19,8 +19,13 @@ Instalarea e „editabilă”: după `git pull` în `trace-humanoid` modificări
 |---|---|
 | `TRACE-G1-MultiMode` | mers în picioare și ghemuit, după comanda de înălțime a bazinului și tavanul din față |
 | `TRACE-G1-StandUp` | ridicare de jos după cădere (de pe burtă, de pe spate sau de pe o parte) |
-| `TRACE-G1-Crawl` | târâre pe burtă / în patru labe sub un plafon jos, după comanda de viteză |
+| `TRACE-G1-Crawl` | deplasare în patru labe sub un plafon jos, pe moloz, după comanda de viteză |
 | `TRACE-G1-Mission` | cartier din București cu un bloc prăbușit (fără antrenament): misiunea completă cu cele trei politici |
+
+Versiunile curente: MultiMode v2 (v3 în lucru), StandUp v2, Crawl v4. Istoria antrenamentelor, cu configurații,
+rezultate și imagini, e în `docs/antrenamente.md`. Antrenamentele noi pornesc de la versiunea anterioară
+(`--checkpoint <folder>\model_XXXX.pt`). Atenție: ultimul model al unei ajustări fine de 1500 de iterații
+pornite de la `model_N.pt` e `model_{N+1499}.pt` (de exemplu 2999 → 4498).
 
 ### TRACE-G1-MultiMode
 
@@ -66,10 +71,17 @@ Metrici de urmărit: `Episode_Reward/standing_bonus` (de la 0 spre ~2 × fracți
 
 ### TRACE-G1-Crawl
 
-Teren plat, robot G1 complet cu limitele reale de cuplu. Robotul pornește căzut pe burtă și trebuie să
-se deplaseze după comanda de viteză (0–0.4 m/s înainte, rotire ±0.5 rad/s) fără să treacă de un
-**plafon virtual la 0.65 m** (verificat pe bazin, trunchi și creștetul capului). Direcția „înainte” e
+Robot G1 complet, cu limitele reale de cuplu. Robotul se deplasează **în patru labe** („mers de urs”, pe palme
+și pe vârfurile picioarelor) după comanda de viteză (0–0.4 m/s înainte, rotire ±0.5 rad/s), fără să treacă
+de un **plafon virtual la 0.65 m** (verificat pe bazin, trunchi și creștetul capului). Direcția „înainte” e
 direcția capului (axa trunchiului proiectată pe orizontală), nu axa x a bazinului.
+
+- **Pornire:** 30% din episoade pornesc în picioare, cu viteză înainte de 0–0.6 m/s, ca un robot care vine din
+  mers. Restul pornesc căzute (85% pe burtă, 15% pe spate).
+- **Teren (v4):** 75% din dale au moloz mărunt ca în misiune (`crawl/terrain.py`: 10–70 de bucăți de 3–10 cm
+  pe dala de 8 × 8 m), restul sunt plate.
+- **Recompense:** urmărirea vitezei, pieptul spre sol, trunchiul ridicat (0.15 → 0.35 m). Penalizări pentru
+  plafon, pentru contactul burții cu solul și pentru picioarele ridicate.
 
 ```bat
 uv run --extra isaacsim isaaclab zero_agent --task TRACE-G1-Crawl --num_envs 16 --viz kit physics=isaacsim_physx
@@ -77,10 +89,20 @@ uv run --extra isaacsim isaaclab train --rl_library rsl_rl --task TRACE-G1-Crawl
 uv run --extra isaacsim isaaclab play --rl_library rsl_rl --task TRACE-G1-Crawl --checkpoint latest --num_envs 16 --viz kit physics=isaacsim_physx
 ```
 
-Metrici de urmărit: `Episode_Reward/crawl_lin_vel` (max 1.5), `Episode_Reward/ceiling` (spre 0),
-`Episode_Reward/chest_down` (max 0.5) și `Episode_Reward/track_ang_vel_z_exp` (max 1).
-În v2 (corpul ridicat, în patru labe) se adaugă `Episode_Reward/torso_lift` (max 1), `belly_contact` și `feet_high` (spre 0).
+Metrici de urmărit: `Episode_Reward/crawl_lin_vel` (max 1.5), `torso_lift` (max 1), `chest_down` (max 0.5),
+`track_ang_vel_z_exp` (max 1), iar `ceiling`, `belly_contact` și `feet_high` spre 0.
 
+### Verificarea unui task
+
+Dacă `isaaclab train` se oprește fără niciun mesaj, scriptul de verificare creează mediul cu 16 roboți,
+rulează 50 de pași și afișează eroarea completă:
+
+```bat
+cd C:\dev\IsaacLab
+uv run --extra isaacsim python C:\dev\trace-humanoid\isaac\scripts\check_task.py --task TRACE-G1-Crawl physics=isaacsim_physx
+```
+
+Scriptul trebuie rulat din `C:\dev\IsaacLab`. Din alt folder apare eroarea `No module named 'isaaclab'`.
 
 ## Misiunea în blocul prăbușit (`TRACE-G1-Mission`)
 
@@ -94,20 +116,27 @@ Cartierul e doar decor, fără coliziuni.
 
 **Zona de intervenție** (`site.py`): un bloc P+4 al cărui tronson s-a prăbușit „în clătite”. Tronsonul vecin a rămas în picioare, cu plăcile rupte. Robotul pornește din curtea blocului (x = −17 m) și urmează traseul:
 
-| x față de start | Zonă | Spațiu liber | Mod așteptat |
+| x față de start | Zonă | Spațiu liber | Mod |
 |---|---|---|---|
-| 0 – 7 m | curtea blocului, moloz | cer liber | mers |
-| 7 – 11.5 m | gol sub placa etajului 1 | 1.15 m | ghemuit |
-| 11.5 – 12.5 m | fisură | ~2.8 m | mers ghemuit |
-| 12.5 – 16.5 m | gol foarte strâmt | 0.75 m | târâre |
-| 16.5 – 24.5 m | camera rămasă întreagă la parter | 2.3 m | ridicare, apoi mers |
+| 0 – 5.5 m | curtea blocului, moloz | cer liber | 1. mers |
+| 5.5 – 7 m | intrarea (placa se vede în față) | 1.15 m | 2. ghemuit |
+| 7 – 11.5 m | gol sub placa etajului 1 | 1.15 m | 2. ghemuit |
+| ~11 m | înainte de golul jos | 0.75 m în față | oprire 1 s, apoi 3. patru labe |
+| 11.5 – 12.5 m | fisură | ~2.8 m (dar golul jos e în față) | 3. patru labe |
+| 12.5 – 16.5 m | gol foarte strâmt | 0.75 m | 3. patru labe |
+| 16.5 – 24.5 m | camera rămasă întreagă la parter | 2.3 m | 4. ridicare, apoi 1. mers |
 
 Victima e la 21.5 m de start, în cameră.
 
 Pentru teste rapide există și scena simplă `TRACE-G1-Mission-Corridor` (`building.py`), cu opțiunea `--scene coridor`.
 
-**Scriptul** `scripts/trace_mission.py` încarcă cele trei politici exportate (`exported/policy.pt` din folderele din
-`docs/antrenamente.md`) și le comută după un automat de stări:
+**Scriptul** `scripts/trace_mission.py` încarcă cele trei politici exportate și le comută după un automat de stări.
+Pentru fiecare politică ia singur cel mai nou antrenament complet (cel puțin 1000 de iterații) care are
+`exported/policy.pt`, adică pentru care s-a rulat `play`. Căile alese apar în consolă la pornire și se pot
+impune cu `--multimode`, `--standup` și `--crawl`.
+
+Spațiul liber se calculează din geometria scenei: cea mai joasă placă deasupra robotului și până la 1.6 m în
+față. Nu se folosește scanerul de pe trunchi, care în patru labe nu mai privește în sus. Stările:
 
 - **MERS** cu MultiMode, când spațiul liber e ≥ 1.45 m;
 - **GHEMUIT** cu MultiMode, când spațiul liber e între 1.0 și 1.45 m (bazinul coboară automat după tavan);
@@ -124,7 +153,10 @@ uv run --extra isaacsim python C:\dev\trace-humanoid\isaac\scripts\trace_mission
 uv run --extra isaacsim python C:\dev\trace-humanoid\isaac\scripts\trace_mission.py --scene coridor --viz kit physics=isaacsim_physx
 ```
 
-În consolă apar tranzițiile (`[TRACE] t=... MERS -> TARARE ...`). La final se scrie traseul în `logs\trace_mission\<data_ora>.csv`.
+În consolă apar tranzițiile (`[TRACE] t=... GHEMUIT -> PATRU_LABE ...`). Pe lângă ele apare un rând pe
+secundă cu starea, poziția, înălțimea bazinului, cât de vertical e robotul, cât de mult privește pieptul spre
+sol, spațiul liber, viteza reală și comanda. Aceleași coloane se scriu la final în
+`logs\trace_mission\<data_ora>.csv`.
 
 **Camera** (taste în fereastra Isaac):
 

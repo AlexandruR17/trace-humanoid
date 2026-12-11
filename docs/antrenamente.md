@@ -543,13 +543,14 @@ Toate sunt în `C:\dev\IsaacLab\logs\rsl_rl\`. Copia de siguranță e în `Docum
 |---|---|---|---|
 | Mers + ghemuit (A7, v2) | `trace_g1_multimode` | `2026-12-04_23-01-05` | `model_4498.pt` |
 | Ridicare (A3, v2) | `trace_g1_standup` | `2026-12-03_19-07-12` | `model_4498.pt` |
-| Târâre (A6, v3) | `trace_g1_crawl` | `2026-12-04_21-24-20` | `model_4498.pt` |
+| Târâre (A8, v4) | `trace_g1_crawl` | _folderul antrenamentului din 5.12_ | `model_5997.pt` |
 
 Variante anterioare, păstrate pentru comparație:
 
 - StandUp v1: `trace_g1_standup/2026-12-03_01-50-10`;
 - Crawl v1: `trace_g1_crawl/2026-12-03_22-20-20`;
 - Crawl v2: `trace_g1_crawl/2026-12-04_18-27-20`;
+- Crawl v3: `trace_g1_crawl/2026-12-04_21-24-20`;
 - MultiMode v1: `trace_g1_multimode/2026-12-03_00-10-49`.
 
 Fiecare folder are și `exported/policy.onnx` și `policy.pt`, adică politica exportată pentru rulare fără Isaac Lab (sim-to-sim).
