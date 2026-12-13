@@ -543,7 +543,7 @@ Toate sunt în `C:\dev\IsaacLab\logs\rsl_rl\`. Copia de siguranță e în `Docum
 |---|---|---|---|
 | Mers + ghemuit (A7, v2) | `trace_g1_multimode` | `2026-12-04_23-01-05` | `model_4498.pt` |
 | Ridicare (A3, v2) | `trace_g1_standup` | `2026-12-03_19-07-12` | `model_4498.pt` |
-| Târâre (A8, v4) | `trace_g1_crawl` | _folderul antrenamentului din 5.12_ | `model_5997.pt` |
+| Târâre (A8, v4) | `trace_g1_crawl` | `2026-12-05_02-34-21` | `model_5997.pt` |
 
 Variante anterioare, păstrate pentru comparație:
 
