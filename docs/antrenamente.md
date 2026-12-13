@@ -564,6 +564,48 @@ Logul din consolă s-a pierdut (fereastra a fost închisă). Valorile sunt citit
 - **Ghemuitul e la fel de precis.** Eroarea de înălțime a crescut cu 5 mm (2.4 → 2.9 cm), adică robotul nu mai „trișează” coborând pe genunchi.
 - Verificarea vizuală se face în misiune, sub placa de 1.15 m (testul M2).
 
+## M6. Al șaselea test de misiune (MultiMode v3 + Crawl v4)
+
+Robotul ajunge la victimă și se oprește lângă ea, în picioare. Două lucruri nu arată bine:
+
+- **în patru labe „merge cu capul”**: ține fundul sus și capul aproape de sol, nu stă pe mâini și pe genunchi.
+  Cauza: `torso_lift` răsplătea doar înălțimea taliei (originea `torso_link`), iar cel mai ieftin mod de a o
+  ridica e cu fundul sus. Nimic nu cerea ca umerii și capul să fie sus.
+- **se ridică brusc** la ieșirea de sub placă: StandUp v2 are voie să urce bazinul cu până la 0.8 m/s, iar
+  misiunea schimba politica de la un pas la altul, deci articulațiile săreau din postura de târâre în cea de ridicare.
+
+Corecturi: Crawl v5 (A10), StandUp v3 (A11) și o tranziție lină între politici în misiune.
+
+## A10. TRACE-G1-Crawl v5 (patru labe pe mâini și genunchi)
+
+Ajustare fină din Crawl v4 (`2026-12-05_02-34-21/model_5997.pt`), 2000 de iterații. Termeni noi:
+
+| Termen | Pondere | Ce face |
+|---|---|---|
+| `shoulders_lift` | +1.5 | umerii (0.30 m pe axa trunchiului) ridicați pe brațe: 0 la 0.15 m, 1 la 0.35 m |
+| `head_below_waist` | −8.0 | umerii mai jos decât talia cu peste 5 cm (fundul sus, capul jos) |
+| `head_clearance` | −15.0 | creștetul capului (estimat) sub 0.20 m |
+| `knee_support` | +0.25 | fiecare genunchi pe sol (sprijin pe mâini și genunchi, picioarele flexate) |
+
+Restul (plafonul de 0.65 m, `torso_lift`, `belly_contact`, molozul) rămâne ca în v4.
+
+Rezultate: _de completat după antrenament._
+
+## A11. TRACE-G1-StandUp v3 (ridicare lentă)
+
+Ajustare fină din StandUp v2 (`2026-12-03_19-07-12/model_4498.pt`), 1500 de iterații.
+
+| Schimbare | v2 | v3 |
+|---|---|---|
+| Viteza verticală maximă a bazinului (`vertical_overspeed`) | 0.8 m/s, pondere −2 | 0.4 m/s, pondere −4 |
+| Schimbarea bruscă a acțiunilor (`action_rate_l2`) | −0.01 | −0.03 |
+| Căderi pe burtă (poziția de ieșire din târâre) | 50% | 70% |
+
+În misiune, la orice schimbare de politică, acțiunea trece liniar de la ultima acțiune a politicii vechi la cea
+nouă în 0.6 s (`BLEND_TIME` din `trace_mission.py`). Timpul maxim de ridicare sub tavan jos crește de la 4 la 5 s.
+
+Rezultate: _de completat după antrenament._
+
 ## Politicile finale folosite în proiect
 
 Toate sunt în `C:\dev\IsaacLab\logs\rsl_rl\`. Copia de siguranță e în `Documents\TRACE_backup\rsl_rl` (361 de fișiere, 1.67 GB, 4.12.2026).

@@ -1,4 +1,4 @@
-"""TRACE-G1-Crawl (v1): G1 care se târăște sub un plafon jos, după comanda de viteză.
+"""TRACE-G1-Crawl (v1–v5): G1 care se târăște sub un plafon jos, după comanda de viteză.
 
 Pornește de la mediul G1 rough și schimbă:
   - teren plat, robotul complet cu limitele reale de cuplu (`G1_REALISTIC_CFG`, ca la StandUp v2);
@@ -24,6 +24,14 @@ la trecerea din mers în târâre):
   - teren cu moloz mărunt ca în misiune (8–35 cm, 3–10 cm înălțime) pe 75% din dale;
   - roboții porniți în picioare au deja viteză înainte de 0–0.6 m/s (vin din mers);
   - fine-tune din v3.
+
+v5 (după misiunea cu MultiMode v3: în patru labe robotul ținea fundul sus și capul aproape de sol, „mergea cu
+capul”, pentru că `torso_lift` răsplătea doar talia; vrem patru labe adevărate, pe mâini și pe genunchi):
+  - recompensă pentru umerii ridicați pe brațe (0.15 m pe sol -> 0.35 m sprijinit);
+  - penalizare când umerii coboară sub talie (postura „fundul sus, capul jos”);
+  - penalizare când creștetul capului coboară sub 0.20 m;
+  - recompensă mică pentru genunchi pe sol (sprijin pe mâini și genunchi, picioarele flexate);
+  - fine-tune din v4.
 """
 from isaaclab.managers import EventTermCfg as EventTerm
 from isaaclab.managers import RewardTermCfg as RewTerm
@@ -66,6 +74,19 @@ class CrawlRewards(G1Rewards):
         func=cr_mdp.body_height_excess,
         weight=-2.0,
         params={"max_height": 0.30, "asset_cfg": SceneEntityCfg("robot", body_names=".*_ankle_roll_link")},
+    )
+    # v5
+    shoulders_lift = RewTerm(
+        func=cr_mdp.shoulders_lift, weight=1.5, params={"low": 0.15, "high": 0.35, "asset_cfg": TORSO}
+    )
+    head_below_waist = RewTerm(
+        func=cr_mdp.head_below_waist, weight=-8.0, params={"tolerance": 0.05, "asset_cfg": TORSO}
+    )
+    head_clearance = RewTerm(func=cr_mdp.head_clearance, weight=-15.0, params={"min_height": 0.20, "asset_cfg": TORSO})
+    knee_support = RewTerm(
+        func=mdp.undesired_contacts,  # numără genunchii pe sol; cu pondere pozitivă devine recompensă
+        weight=0.25,
+        params={"sensor_cfg": SceneEntityCfg("contact_forces", body_names=".*_knee_link"), "threshold": 1.0},
     )
 
 

@@ -83,7 +83,8 @@ GOAL_RADIUS = 1.3
 CRAWL_SETTLE = 2.0  # [s] la intrarea în târâre: comandă mică (0.1 m/s), robotul coboară în patru labe
 STOP_TIME = 1.0  # [s] oprire în picioare în fața plăcii, înainte de târâre
 BAD_TIME = 1.5  # [s] răsturnat (pe spate / șezând) în patru labe -> ridicare, dacă are loc
-RISE_TIMEOUT = 4.0  # [s] dacă nu reușește să se ridice și tavanul e jos, revine în patru labe
+BLEND_TIME = 0.6  # [s] la schimbarea politicii, acțiunile trec treptat de la vechea politică la cea nouă
+RISE_TIMEOUT = 5.0  # [s] dacă nu reușește să se ridice și tavanul e jos, revine în patru labe
 
 
 def clearance_ahead(viewer, x: float, y: float, direction: float) -> float:
@@ -165,6 +166,7 @@ def main():
         t_print, t_bad, t_stop, vx, wz = -1.0, 0.0, 0.0, 0.0, 0.0
         events = [(0.0, "MERS", "start")]
         rows = []
+        cur_policy, a_hold, a_last, t_blend = "multimode", None, None, BLEND_TIME
 
         def switch(new: str, why: str):
             nonlocal state, t_state, t_open, t_stand, t_fall, t_bad, t_stop
@@ -265,7 +267,17 @@ def main():
                           "PATRU_LABE": "crawl", "RIDICARE": "standup"}[state]
                 if state == "GASIT" and events[-2][1] == "PATRU_LABE":
                     policy = "crawl"
-                obs, _, _, _, _ = env.step(policies[policy](obs[policy]))
+                action = policies[policy](obs[policy])
+                # tranziție lină: la schimbarea politicii, pornește de la ultima acțiune a celei vechi și trece
+                # liniar spre cea nouă în BLEND_TIME (altfel articulațiile sar dintr-o postură în alta)
+                if policy != cur_policy:
+                    cur_policy, a_hold, t_blend = policy, a_last, 0.0
+                if a_hold is not None and t_blend < BLEND_TIME:
+                    w = t_blend / BLEND_TIME
+                    action = (1.0 - w) * a_hold + w * action
+                    t_blend += dt
+                a_last = action.clone()
+                obs, _, _, _, _ = env.step(action)
 
                 rows.append(
                     (round(t, 3), state, round(px, 3), round(py, 3), round(h, 3),

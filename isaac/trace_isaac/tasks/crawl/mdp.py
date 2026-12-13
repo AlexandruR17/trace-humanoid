@@ -82,3 +82,33 @@ def body_height_excess(env: ManagerBasedRLEnv, max_height: float, asset_cfg: Sce
     """Suma depășirilor de înălțime [m] pentru corpurile date (de ex. gleznele ridicate în aer)."""
     h = env.scene[asset_cfg.name].data.body_pos_w.torch[:, asset_cfg.body_ids, 2] - env.scene.env_origins[:, 2].unsqueeze(1)
     return (h - max_height).clamp(min=0.0).sum(dim=1)
+
+
+# --- v5: postură de patru labe (mâini + genunchi), cu umerii și capul sus ------------------
+SHOULDER_OFFSET = 0.30  # distanța aproximativă de la originea torso_link până la umeri, de-a lungul axei z [m]
+
+
+def torso_point_height(env: ManagerBasedRLEnv, offset: float, asset_cfg: SceneEntityCfg) -> torch.Tensor:
+    """Înălțimea față de sol a unui punct aflat la `offset` m pe axa z a trunchiului (umeri, cap)."""
+    asset = env.scene[asset_cfg.name]
+    p = asset.data.body_pos_w.torch[:, asset_cfg.body_ids[0]] + offset * _axis_w(_torso_quat(env, asset_cfg), 2)
+    return p[:, 2] - env.scene.env_origins[:, 2]
+
+
+def shoulders_lift(env: ManagerBasedRLEnv, low: float, high: float, asset_cfg: SceneEntityCfg) -> torch.Tensor:
+    """0 când umerii sunt pe sol (h <= low), 1 când sunt sus, sprijiniți pe brațe (h >= high); liniar între."""
+    h = torso_point_height(env, SHOULDER_OFFSET, asset_cfg)
+    return ((h - low) / (high - low)).clamp(0.0, 1.0)
+
+
+def head_below_waist(env: ManagerBasedRLEnv, tolerance: float, asset_cfg: SceneEntityCfg) -> torch.Tensor:
+    """Cât sunt umerii sub talie [m], peste o toleranță: penalizează postura „fundul sus, capul jos”."""
+    waist = torso_point_height(env, 0.0, asset_cfg)
+    shoulders = torso_point_height(env, SHOULDER_OFFSET, asset_cfg)
+    return (waist - shoulders - tolerance).clamp(min=0.0)
+
+
+def head_clearance(env: ManagerBasedRLEnv, min_height: float, asset_cfg: SceneEntityCfg) -> torch.Tensor:
+    """Cât coboară creștetul capului (estimat) sub `min_height` [m]: capul nu are voie să atingă solul."""
+    return (min_height - torso_point_height(env, HEAD_OFFSET, asset_cfg)).clamp(min=0.0)
+

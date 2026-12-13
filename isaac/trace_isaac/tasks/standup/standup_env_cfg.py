@@ -12,6 +12,12 @@ v2 (după v1, care „sărea” în picioare în ~1.5 s, cu brațele în poziți
   - penalizare pe viteza verticală a bazinului peste 0.8 m/s (fără sărituri);
   - penalizare pe viteza articulațiilor;
   - după ridicare: brațele și șoldurile trebuie să revină la postura implicită.
+
+v3 (după misiunea cu MultiMode v3: la ieșirea de sub placă, robotul se ridica brusc din patru labe):
+  - viteza verticală maximă a bazinului scade de la 0.8 la 0.4 m/s, cu penalizare dublă;
+  - penalizarea pe schimbarea bruscă a acțiunilor crește de la −0.01 la −0.03;
+  - 70% din căderi sunt pe burtă (v2: 50%), poziția din care iese din târâre;
+  - fine-tune din v2.
 """
 from isaaclab.managers import EventTermCfg as EventTerm
 from isaaclab.managers import RewardTermCfg as RewTerm
@@ -38,7 +44,7 @@ class StandUpRewards(G1Rewards):
     standing_bonus = RewTerm(func=su_mdp.standing_bonus, weight=2.0)
     standing_still = RewTerm(func=su_mdp.standing_still_l2, weight=-0.5)
     # v2
-    vertical_overspeed = RewTerm(func=su_mdp.vertical_overspeed_l2, weight=-2.0)
+    vertical_overspeed = RewTerm(func=su_mdp.vertical_overspeed_l2, weight=-4.0, params={"max_speed": 0.4})  # v3
     joint_vel = RewTerm(func=mdp.joint_vel_l2, weight=-1.0e-4)
     arm_pose_standing = RewTerm(
         func=su_mdp.joint_deviation_l1_standing,
@@ -88,7 +94,7 @@ class TraceG1StandUpEnvCfg(G1RoughEnvCfg):
         self.rewards.joint_deviation_hip.weight = -0.05
         self.rewards.joint_deviation_torso.weight = -0.05
         # netezime pe toate articulațiile (nu doar picioare)
-        self.rewards.action_rate_l2.weight = -0.01
+        self.rewards.action_rate_l2.weight = -0.03  # v3 (v2: -0.01)
         self.rewards.dof_acc_l2.params["asset_cfg"] = SceneEntityCfg("robot", joint_names=[".*"])
         self.rewards.dof_acc_l2.weight = -1.0e-7
 
@@ -96,7 +102,9 @@ class TraceG1StandUpEnvCfg(G1RoughEnvCfg):
         self.terminations.base_contact = None
 
         # evenimente
-        self.events.reset_base = EventTerm(func=su_mdp.reset_fallen, mode="reset", params={"stand_prob": 0.1})
+        self.events.reset_base = EventTerm(
+            func=su_mdp.reset_fallen, mode="reset", params={"stand_prob": 0.1, "prone_prob": 0.7}  # v3: mai des pe burtă
+        )
         self.events.reset_robot_joints = EventTerm(
             func=mdp.reset_joints_by_offset,
             mode="reset",
