@@ -533,7 +533,36 @@ Ajustare fină din MultiMode v2 (`2026-12-04_23-01-05/model_4498.pt`), 1500 de i
 | `knee_contact` (genunchi pe sol, `undesired_contacts`) | – | −1.0 |
 | `joint_deviation_arms` | −0.1 | −0.2 |
 
-Rezultate: _de completat după antrenament._
+### Rezultate
+
+Folderul este `2026-12-13_20-43-12`. Iterațiile 4499–5997, în continuarea lui v2. Ultimul model e `model_5997.pt`. Durata: ~68.5 min, ~36 900 de pași/s.
+
+Logul din consolă s-a pierdut (fereastra a fost închisă). Valorile sunt citite din fișierul TensorBoard cu `isaac/scripts/rezumat_antrenament.py`, media ultimelor 10 iterații:
+
+| Termen | v2 | v3 |
+|---|---|---|
+| Recompensă medie | 33.17 | 34.04 |
+| `track_lin_vel_xy_exp` | 0.841 | 0.848 |
+| `track_ang_vel_z_exp` | 1.018 | 1.069 |
+| `track_base_height_exp` | 0.838 | 0.864 |
+| Eroare de viteză xy (m/s) | 0.190 | 0.182 |
+| Eroare de înălțime (m) | 0.024 | 0.029 |
+| `knee_contact` (−1.0) | nemăsurat | −0.0018 |
+| `joint_deviation_arms` | −0.137 (pondere −0.1) | −0.211 (pondere −0.2) |
+| Abaterea brațelor, fără pondere | 1.37 | 1.05 (−23%) |
+| Rată de reușită | 98.9% | 99.2% |
+| Căderi (`base_contact`) | 1.9% | 1.9% |
+| Nivel mediu de teren (curriculum) | 5.55 | 5.40 |
+| Lungimea episodului | 995 | 992 |
+| Deviația standard a acțiunilor | 1.32 | 1.27 |
+
+### Observații
+
+- **Genunchii aproape nu mai ating solul.** `knee_contact` de −0.0018 pe secundă, cu ponderea −1, înseamnă un genunchi pe sol în ~0.2% din timp.
+- **Brațele stau cu 23% mai aproape de poziția normală.** Ponderea s-a dublat, dar abaterea a scăzut de la 1.37 la 1.05.
+- **Mersul nu s-a stricat.** Urmărirea vitezei și a rotației e puțin mai bună. Rata de reușită și căderile sunt la fel.
+- **Ghemuitul e la fel de precis.** Eroarea de înălțime a crescut cu 5 mm (2.4 → 2.9 cm), adică robotul nu mai „trișează” coborând pe genunchi.
+- Verificarea vizuală se face în misiune, sub placa de 1.15 m (testul M2).
 
 ## Politicile finale folosite în proiect
 
@@ -541,7 +570,7 @@ Toate sunt în `C:\dev\IsaacLab\logs\rsl_rl\`. Copia de siguranță e în `Docum
 
 | Mod | Experiment | Folder | Model |
 |---|---|---|---|
-| Mers + ghemuit (A7, v2) | `trace_g1_multimode` | `2026-12-04_23-01-05` | `model_4498.pt` |
+| Mers + ghemuit (A9, v3) | `trace_g1_multimode` | `2026-12-13_20-43-12` | `model_5997.pt` |
 | Ridicare (A3, v2) | `trace_g1_standup` | `2026-12-03_19-07-12` | `model_4498.pt` |
 | Târâre (A8, v4) | `trace_g1_crawl` | `2026-12-05_02-34-21` | `model_5997.pt` |
 
@@ -551,6 +580,7 @@ Variante anterioare, păstrate pentru comparație:
 - Crawl v1: `trace_g1_crawl/2026-12-03_22-20-20`;
 - Crawl v2: `trace_g1_crawl/2026-12-04_18-27-20`;
 - Crawl v3: `trace_g1_crawl/2026-12-04_21-24-20`;
-- MultiMode v1: `trace_g1_multimode/2026-12-03_00-10-49`.
+- MultiMode v1: `trace_g1_multimode/2026-12-03_00-10-49`;
+- MultiMode v2: `trace_g1_multimode/2026-12-04_23-01-05`.
 
 Fiecare folder are și `exported/policy.onnx` și `policy.pt`, adică politica exportată pentru rulare fără Isaac Lab (sim-to-sim).

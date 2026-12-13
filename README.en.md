@@ -62,7 +62,7 @@ parallel on the GPU.
 
 | 🧠 Trained RL policies | ⏱️ Total training time | 🤖 Simulation steps | 🧪 Mission tests |
 |:---:|:---:|:---:|:---:|
-| **3** (8 versions) | **~8 h 48 min** on GPU | **~1.77 billion** | **5** (M1–M5), all documented |
+| **3** (9 versions) | **~9 h 57 min** on GPU | **~1.92 billion** | **5** (M1–M5), all documented |
 
 </div>
 
@@ -186,7 +186,7 @@ All policies are trained with **PPO (RSL-RL)** in Isaac Lab, on **4096 robots in
 | A6 | Crawl | v3 | also starts from standing | +1500 | 47 min | gets down on all fours in ~1.5 s |
 | A7 | MultiMode | v2 | robot with real torques | +1500 | 65 min | height error 2.5 cm |
 | A8 | Crawl | v4 | rubble on the ground + starting from a walk | +1500 | 48 min | 81% of max velocity reward on rubble |
-| A9 | MultiMode | v3 | crouched walking on the feet, not the knees | +1500 | – | in progress |
+| A9 | MultiMode | v3 | crouched walking on the feet, not the knees | +1500 | 68 min | knees on the ground ~0.2% of the time, arms −23% |
 
 ### Learning progress
 
@@ -365,13 +365,12 @@ All tasks and options are described in [isaac/README.md](isaac/README.md) (in Ro
 ### Done ✅
 
 - the offline modules (mechatronics, perception, navigation, mission), with tests and a demo;
-- the MultiMode v2, StandUp v2 and Crawl v4 policies, all on the G1 with real torques;
+- the MultiMode v3, StandUp v2 and Crawl v4 policies, all on the G1 with real torques;
 - the Bucharest district and the collapsed block;
 - the Isaac mission with the 4 modes, space-aware recovery, the camera and the diagnostic log.
 
 ### In progress 🔧
 
-- **MultiMode v3**: crouched walking on the feet, not the knees;
 - **the full mission test**, from the street to the victim, without falls.
 
 ### Next 📋

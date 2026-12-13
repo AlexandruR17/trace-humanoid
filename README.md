@@ -62,7 +62,7 @@ târâre și de ridicare sunt **politici de rețele neuronale antrenate prin în
 
 | 🧠 Politici RL antrenate | ⏱️ Timp total de antrenament | 🤖 Pași de simulare | 🧪 Teste de misiune |
 |:---:|:---:|:---:|:---:|
-| **3** (8 versiuni) | **~8 h 48 min** pe GPU | **~1.77 miliarde** | **5** (M1–M5), toate documentate |
+| **3** (9 versiuni) | **~9 h 57 min** pe GPU | **~1.92 miliarde** | **5** (M1–M5), toate documentate |
 
 </div>
 
@@ -186,7 +186,7 @@ cea anterioară (fine-tuning). Jurnalul complet, cu configurațiile, tabelele de
 | A6 | Crawl | v3 | pornire și din picioare | +1500 | 47 min | coboară în patru labe în ~1.5 s |
 | A7 | MultiMode | v2 | robotul cu cupluri reale | +1500 | 65 min | eroare înălțime 2.5 cm |
 | A8 | Crawl | v4 | moloz pe teren + pornire din mers | +1500 | 48 min | 81% din viteza maximă pe moloz |
-| A9 | MultiMode | v3 | mers ghemuit pe tălpi, nu în genunchi | +1500 | – | în lucru |
+| A9 | MultiMode | v3 | mers ghemuit pe tălpi, nu în genunchi | +1500 | 68 min | genunchi pe sol ~0.2% din timp, brațe −23% |
 
 ### Evoluția învățării
 
@@ -365,13 +365,12 @@ Toate task-urile și opțiunile sunt descrise în [isaac/README.md](isaac/README
 ### Gata ✅
 
 - modulele offline (mecatronică, percepție, navigație, misiune), cu teste și demo;
-- politicile MultiMode v2, StandUp v2 și Crawl v4, toate pe G1 cu cupluri reale;
+- politicile MultiMode v3, StandUp v2 și Crawl v4, toate pe G1 cu cupluri reale;
 - cartierul din București și blocul prăbușit;
 - misiunea în Isaac, cu cele 4 moduri, ridicarea după spațiu, camera și jurnalul de diagnostic.
 
 ### În lucru 🔧
 
-- **MultiMode v3**: mers ghemuit pe tălpi, nu în genunchi;
 - **testul complet al misiunii**, de la stradă până la victimă, fără căderi.
 
 ### Urmează 📋
