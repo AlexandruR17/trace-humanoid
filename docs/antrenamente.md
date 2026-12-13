@@ -482,7 +482,7 @@ Terenul e în `trace_isaac/tasks/crawl/terrain.py` (`DebrisFieldCfg`). Viteza la
 
 ### Rezultate
 
-Iterațiile 4499–5997, în continuarea lui v3. Ultimul model e `model_5997.pt`. Durata: 2874.0 s (~48 min), ~53 600 de pași/s.
+Folderul este `2026-12-05_02-34-21`. Folderele `2026-12-05_02-20-09` … `2026-12-05_02-31-12` sunt pornirile oprite din cauza checkpoint-ului greșit (`model_4499.pt`). Iterațiile 4499–5997, în continuarea lui v3. Ultimul model e `model_5997.pt`. Durata: 2874.0 s (~48 min), ~53 600 de pași/s.
 
 | Termen | v3 (podea plată) | v4 (moloz + pornire din mers) |
 |---|---|---|
