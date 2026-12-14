@@ -589,7 +589,35 @@ Ajustare fină din Crawl v4 (`2026-12-05_02-34-21/model_5997.pt`), 2000 de itera
 
 Restul (plafonul de 0.65 m, `torso_lift`, `belly_contact`, molozul) rămâne ca în v4.
 
-Rezultate: _de completat după antrenament._
+### Rezultate
+
+Iterațiile 5998–7996, în continuarea lui v4. Ultimul model e `model_7996.pt`. Durata: 5146.9 s (~86 min), ~38 100 de pași/s.
+
+| Termen | v4 | v5 |
+|---|---|---|
+| Recompensă medie | 39.1 | 48.0 (are termeni pozitivi în plus) |
+| `crawl_lin_vel` (max 1.5) | 1.22 | 0.83 |
+| `track_ang_vel_z_exp` (max 1.0) | 0.80 | 0.62 |
+| `torso_lift` (max 1.0) | 0.87 | 0.88 |
+| `shoulders_lift` (max 1.5) | – | 1.41 (umerii sus 94% din timp) |
+| `head_below_waist` | – | −0.019 (umerii sub talie în medie ~2 mm peste toleranță) |
+| `head_clearance` | – | −0.018 (capul aproape niciodată sub 0.20 m) |
+| `knee_support` | – | 0.000 (genunchii nu ating solul) |
+| `chest_down` (max 0.5) | 0.36 | 0.43 |
+| `belly_contact` | −0.007 | −0.001 |
+| `feet_high` | −0.002 | −0.011 |
+| Rată de reușită | – | 96.7% |
+| Lungimea episodului | 750 | 750 (toate ajung la final) |
+| Deviația standard a acțiunilor | 0.74 | 0.92 |
+
+### Observații
+
+- **Capul și umerii stau sus.** Postura „fundul sus, capul jos” a dispărut aproape complet.
+- **Genunchii nu ating solul.** Recompensa de +0.25 a fost prea mică față de costul de a coborî bazinul. Robotul
+  a ales sprijinul pe mâini și pe tălpi, cu picioarele flexate. Se verifică vizual dacă postura arată bine.
+- **Merge mai încet:** urmărirea vitezei scade de la 81% la 55% din maxim, iar a rotirii de la 80% la 62%.
+  Postura cu capul sus e mai grea. Pentru misiune, viteza comandată în patru labe (0.3 m/s) poate fi prea mare.
+
 
 ## A11. TRACE-G1-StandUp v3 (ridicare lentă)
 
