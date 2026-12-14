@@ -591,7 +591,7 @@ Restul (plafonul de 0.65 m, `torso_lift`, `belly_contact`, molozul) rămâne ca 
 
 ### Rezultate
 
-Iterațiile 5998–7996, în continuarea lui v4. Ultimul model e `model_7996.pt`. Durata: 5146.9 s (~86 min), ~38 100 de pași/s.
+Folderul este `2026-12-14_18-06-29`. Iterațiile 5998–7996, în continuarea lui v4. Ultimul model e `model_7996.pt`. Durata: 5146.9 s (~86 min), ~38 100 de pași/s.
 
 | Termen | v4 | v5 |
 |---|---|---|
@@ -634,7 +634,7 @@ nouă în 0.6 s (`BLEND_TIME` din `trace_mission.py`). Timpul maxim de ridicare 
 
 ### Rezultate
 
-Iterațiile 4499–5997, în continuarea lui v2. Ultimul model e `model_5997.pt`. Durata: 2696.0 s (~45 min), ~59 000 de pași/s.
+Folderul este `2026-12-15_00-59-00`. Iterațiile 4499–5997, în continuarea lui v2. Ultimul model e `model_5997.pt`. Durata: 2696.0 s (~45 min), ~59 000 de pași/s.
 
 | Termen | v2 | v3 |
 |---|---|---|
@@ -664,15 +664,17 @@ Toate sunt în `C:\dev\IsaacLab\logs\rsl_rl\`. Copia de siguranță e în `Docum
 | Mod | Experiment | Folder | Model |
 |---|---|---|---|
 | Mers + ghemuit (A9, v3) | `trace_g1_multimode` | `2026-12-13_20-43-12` | `model_5997.pt` |
-| Ridicare (A3, v2) | `trace_g1_standup` | `2026-12-03_19-07-12` | `model_4498.pt` |
-| Târâre (A8, v4) | `trace_g1_crawl` | `2026-12-05_02-34-21` | `model_5997.pt` |
+| Ridicare (A11, v3) | `trace_g1_standup` | `2026-12-15_00-59-00` | `model_5997.pt` |
+| Patru labe (A10, v5) | `trace_g1_crawl` | `2026-12-14_18-06-29` | `model_7996.pt` |
 
 Variante anterioare, păstrate pentru comparație:
 
 - StandUp v1: `trace_g1_standup/2026-12-03_01-50-10`;
+- StandUp v2: `trace_g1_standup/2026-12-03_19-07-12`;
 - Crawl v1: `trace_g1_crawl/2026-12-03_22-20-20`;
 - Crawl v2: `trace_g1_crawl/2026-12-04_18-27-20`;
 - Crawl v3: `trace_g1_crawl/2026-12-04_21-24-20`;
+- Crawl v4: `trace_g1_crawl/2026-12-05_02-34-21`;
 - MultiMode v1: `trace_g1_multimode/2026-12-03_00-10-49`;
 - MultiMode v2: `trace_g1_multimode/2026-12-04_23-01-05`.
 

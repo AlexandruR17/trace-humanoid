@@ -22,7 +22,7 @@ Instalarea e „editabilă”: după `git pull` în `trace-humanoid` modificări
 | `TRACE-G1-Crawl` | deplasare în patru labe sub un plafon jos, pe moloz, după comanda de viteză |
 | `TRACE-G1-Mission` | cartier din București cu un bloc prăbușit (fără antrenament): misiunea completă cu cele trei politici |
 
-Versiunile curente: MultiMode v3, StandUp v2, Crawl v4. Istoria antrenamentelor, cu configurații,
+Versiunile curente: MultiMode v3, StandUp v3, Crawl v5. Istoria antrenamentelor, cu configurații,
 rezultate și imagini, e în `docs/antrenamente.md`. Antrenamentele noi pornesc de la versiunea anterioară
 (`--checkpoint <folder>\model_XXXX.pt`). Atenție: ultimul model al unei ajustări fine de 1500 de iterații
 pornite de la `model_N.pt` e `model_{N+1499}.pt` (de exemplu 2999 → 4498).
