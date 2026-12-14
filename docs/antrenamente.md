@@ -632,7 +632,30 @@ Ajustare fină din StandUp v2 (`2026-12-03_19-07-12/model_4498.pt`), 1500 de ite
 În misiune, la orice schimbare de politică, acțiunea trece liniar de la ultima acțiune a politicii vechi la cea
 nouă în 0.6 s (`BLEND_TIME` din `trace_mission.py`). Timpul maxim de ridicare sub tavan jos crește de la 4 la 5 s.
 
-Rezultate: _de completat după antrenament._
+### Rezultate
+
+Iterațiile 4499–5997, în continuarea lui v2. Ultimul model e `model_5997.pt`. Durata: 2696.0 s (~45 min), ~59 000 de pași/s.
+
+| Termen | v2 | v3 |
+|---|---|---|
+| Recompensă medie | 43.3 | 41.9 (penalizări mai mari) |
+| `height_progress` (max 2) | 1.92 | 1.92 |
+| `pelvis_upright` (max 1) | 0.95 | 0.97 |
+| `torso_upright` (max 1) | – | 0.94 |
+| `standing_bonus` (max 2) | 1.86 | 1.86 (~93% din timp în picioare) |
+| `vertical_overspeed` | −0.016 (prag 0.8 m/s, pondere −2) | −0.035 (prag 0.4 m/s, pondere −4) |
+| Depășirea pragului, fără pondere | 0.008 | 0.009 |
+| `arm_pose_standing` | −0.50 | −0.45 |
+| `leg_pose_standing` | −0.04 | −0.04 |
+| Deviația standard a acțiunilor | 0.79 | 0.56 |
+
+### Observații
+
+- **Urcă mai încet, la fel de sigur.** Pragul de viteză verticală e la jumătate (0.4 m/s), iar depășirea lui e cât era
+  la v2 peste 0.8 m/s, deci vârfurile de viteză au scăzut mult. Timpul petrecut în picioare rămâne ~93%.
+- **Mișcări mai calme:** deviația standard a acțiunilor scade de la 0.79 la 0.56, brațele stau puțin mai aproape de corp.
+- Verificarea vizuală se face în misiune, la ieșirea de sub placă (împreună cu tranziția lină de 0.6 s).
+
 
 ## Politicile finale folosite în proiect
 
