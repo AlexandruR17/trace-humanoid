@@ -657,6 +657,52 @@ Folderul este `2026-12-15_00-59-00`. Iterațiile 4499–5997, în continuarea lu
 - Verificarea vizuală se face în misiune, la ieșirea de sub placă (împreună cu tranziția lină de 0.6 s).
 
 
+## M7. Al șaptelea test de misiune (MultiMode v3 + Crawl v5 + StandUp v3)
+
+Politicile încărcate: MultiMode `2026-12-13_20-43-12`, StandUp `2026-12-15_00-59-00`, Crawl `2026-12-14_18-06-29`.
+
+Mersul și mersul ghemuit merg bine (x = 0 → 11 m în 24 s, bazinul coborât la 0.60 m sub placa de 1.15 m).
+La placa de 0.75 m (t = 24.2 s) robotul trece în patru labe și **cade pe spate**:
+
+| t [s] | x [m] | y [m] | h bazin [m] | piept_jos | Ce se întâmplă |
+|---|---|---|---|---|---|
+| 23.4 | 10.96 | −0.22 | 0.60 | −0.02 | comanda e 0, dar robotul încă merge cu 0.33 m/s |
+| 24.4 | 11.14 | −0.16 | 0.66 | 0.14 | intră în patru labe, viteza crește la 0.56 m/s |
+| 25.4 | 10.51 | 0.55 | 0.20 | −0.18 | a căzut înapoi și într-o parte (0.6 m înapoi, 0.7 m lateral) |
+| 26.4 | 10.50 | 0.56 | 0.20 | −0.64 | pe spate |
+| 27.5–54.5 | 10.40 | 0.62 | 0.19 | 0.33 | șezând, nemișcat, comanda (0, −0.5) |
+
+Cauzele:
+
+- **a intrat în patru labe încă în mers** (0.33 m/s): oprirea cerea doar spațiu liber mic timp de 1 s, nu și viteză mică;
+- **amestecul de acțiuni** (0.6 s) dintre mers și târâre, adăugat pentru ridicare, a dat o postură la jumătate între cele
+  două, care dezechilibrează;
+- **Crawl v5 coboară mai greu din picioare**: genunchii nu ating solul (`knee_support` = 0), iar doar 30% din
+  episoadele de antrenament pornesc în picioare;
+- **a rămas blocat**: după cădere era întors cu spatele spre țintă, comanda de înaintare devenea 0 (`cos` negativ), iar
+  la viteză 0 politica stă pe loc. Starea „răsturnat” nu s-a declanșat, pentru că `piept_jos` = 0.33 e peste pragul 0.3.
+
+Corecturi în misiune (`trace_mission.py`):
+
+- intră în patru labe doar după ce e aproape oprit (sub 0.15 m/s, `STOP_SPEED`);
+- amestecul de acțiuni se face doar spre mers sau ridicare, nu spre patru labe;
+- în patru labe comanda înainte nu scade sub 0.1 m/s (`CRAWL_MIN_VX`), deci se poate întoarce;
+- dacă nu se mișcă 4 s în patru labe (`STUCK_TIME`): se ridică dacă are loc, altfel reia coborârea.
+
+Corectura în antrenament: Crawl v6 (A12).
+
+## A12. TRACE-G1-Crawl v6 (coborâre prin îngenunchere, fără căderi pe spate)
+
+Ajustare fină din Crawl v5 (`2026-12-14_18-06-29/model_7996.pt`), 1500 de iterații.
+
+| Schimbare | v5 | v6 |
+|---|---|---|
+| Episoade care pornesc în picioare | 30% | 50% |
+| `chest_up` (pieptul orientat în sus) | – | −2.0 |
+| `knee_support` (genunchi pe sol) | +0.25 | +1.0 |
+
+Rezultate: _de completat după antrenament._
+
 ## Politicile finale folosite în proiect
 
 Toate sunt în `C:\dev\IsaacLab\logs\rsl_rl\`. Copia de siguranță e în `Documents\TRACE_backup\rsl_rl` (361 de fișiere, 1.67 GB, 4.12.2026).

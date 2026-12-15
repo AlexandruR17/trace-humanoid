@@ -1,4 +1,4 @@
-"""TRACE-G1-Crawl (v1–v5): G1 care se târăște sub un plafon jos, după comanda de viteză.
+"""TRACE-G1-Crawl (v1–v6): G1 care se târăște sub un plafon jos, după comanda de viteză.
 
 Pornește de la mediul G1 rough și schimbă:
   - teren plat, robotul complet cu limitele reale de cuplu (`G1_REALISTIC_CFG`, ca la StandUp v2);
@@ -32,6 +32,13 @@ capul”, pentru că `torso_lift` răsplătea doar talia; vrem patru labe adevă
   - penalizare când creștetul capului coboară sub 0.20 m;
   - recompensă mică pentru genunchi pe sol (sprijin pe mâini și genunchi, picioarele flexate);
   - fine-tune din v4.
+
+v6 (după testul M7: la trecerea din ghemuit în patru labe robotul a căzut pe spate, apoi a rămas șezând,
+pentru că v5 coboară mai greu din picioare și genunchii nu atingeau solul):
+  - 50% din episoade pornesc în picioare (v5: 30%), cu viteză 0–0.6 m/s;
+  - penalizare când pieptul e orientat în sus (căzut pe spate);
+  - recompensa pentru genunchi pe sol crește de la 0.25 la 1.0 (coborâre prin îngenunchere, sprijin pe mâini și genunchi);
+  - fine-tune din v5.
 """
 from isaaclab.managers import EventTermCfg as EventTerm
 from isaaclab.managers import RewardTermCfg as RewTerm
@@ -83,9 +90,11 @@ class CrawlRewards(G1Rewards):
         func=cr_mdp.head_below_waist, weight=-8.0, params={"tolerance": 0.05, "asset_cfg": TORSO}
     )
     head_clearance = RewTerm(func=cr_mdp.head_clearance, weight=-15.0, params={"min_height": 0.20, "asset_cfg": TORSO})
+    # v6
+    chest_up = RewTerm(func=cr_mdp.chest_up, weight=-2.0, params={"asset_cfg": TORSO})
     knee_support = RewTerm(
         func=mdp.undesired_contacts,  # numără genunchii pe sol; cu pondere pozitivă devine recompensă
-        weight=0.25,
+        weight=1.0,  # v6 (v5: 0.25)
         params={"sensor_cfg": SceneEntityCfg("contact_forces", body_names=".*_knee_link"), "threshold": 1.0},
     )
 
@@ -155,7 +164,7 @@ class TraceG1CrawlEnvCfg(G1RoughEnvCfg):
             func=su_mdp.reset_fallen,
             mode="reset",
             params={
-                "stand_prob": 0.3,
+                "stand_prob": 0.5,  # v6 (v5: 0.3)
                 "prone_prob": 0.85,
                 "tilt_noise": 0.3,
                 "side_noise": 0.3,

@@ -83,7 +83,10 @@ GOAL_RADIUS = 1.3
 CRAWL_SETTLE = 2.0  # [s] la intrarea în târâre: comandă mică (0.1 m/s), robotul coboară în patru labe
 STOP_TIME = 1.0  # [s] oprire în picioare în fața plăcii, înainte de târâre
 BAD_TIME = 1.5  # [s] răsturnat (pe spate / șezând) în patru labe -> ridicare, dacă are loc
-BLEND_TIME = 0.6  # [s] la schimbarea politicii, acțiunile trec treptat de la vechea politică la cea nouă
+BLEND_TIME = 0.6  # [s] la trecerea spre mers sau ridicare, acțiunile trec treptat de la vechea politică la cea nouă
+STOP_SPEED = 0.15  # [m/s] înainte de patru labe robotul trebuie să fie aproape oprit
+STUCK_TIME = 4.0  # [s] în patru labe, fără deplasare: robotul e blocat
+CRAWL_MIN_VX = 0.1  # [m/s] în patru labe comanda nu coboară la 0: la 0 politica stă pe loc și nu se mai întoarce
 RISE_TIMEOUT = 5.0  # [s] dacă nu reușește să se ridice și tavanul e jos, revine în patru labe
 
 
@@ -163,16 +166,16 @@ def main():
         dt = env.step_dt
 
         state, t, t_state, t_open, t_stand, t_fall = "MERS", 0.0, 0.0, 0.0, 0.0, 0.0
-        t_print, t_bad, t_stop, vx, wz = -1.0, 0.0, 0.0, 0.0, 0.0
+        t_print, t_bad, t_stop, t_stuck, vx, wz = -1.0, 0.0, 0.0, 0.0, 0.0, 0.0
         events = [(0.0, "MERS", "start")]
         rows = []
         cur_policy, a_hold, a_last, t_blend = "multimode", None, None, BLEND_TIME
 
         def switch(new: str, why: str):
-            nonlocal state, t_state, t_open, t_stand, t_fall, t_bad, t_stop
+            nonlocal state, t_state, t_open, t_stand, t_fall, t_bad, t_stop, t_stuck
             print(f"[TRACE] t={t:6.2f} s  {state} -> {new}  ({why})")
             events.append((t, new, why))
-            state, t_state, t_open, t_stand, t_fall, t_bad, t_stop = new, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
+            state, t_state, t_open, t_stand, t_fall, t_bad, t_stop, t_stuck = new, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
 
         wall0 = time.time()
         with torch.inference_mode():
@@ -214,7 +217,7 @@ def main():
                     switch("GASIT", f"victimă la {dist:.2f} m")
                 elif state in ("MERS", "GHEMUIT"):
                     t_fall = t_fall + dt if (h < FALL_HEIGHT or upright < 0.8) else 0.0
-                    t_stop = t_stop + dt if clear < CRAWL_BELOW else 0.0
+                    t_stop = t_stop + dt if (clear < CRAWL_BELOW and speed < STOP_SPEED) else 0.0
                     if t_fall > FALL_TIME:
                         if clear >= CROUCH_BELOW:
                             switch("RIDICARE", "cădere")
@@ -231,8 +234,16 @@ def main():
                     # răsturnat: jos, dar nu cu pieptul spre sol (pe spate sau șezând)
                     bad = t_state > CRAWL_SETTLE and h < 0.45 and chest < 0.3
                     t_bad = t_bad + dt if bad else 0.0
+                    t_stuck = t_stuck + dt if (t_state > CRAWL_SETTLE and speed < 0.03) else 0.0
                     if t_open > OPEN_TIME:
                         switch("RIDICARE", "a ieșit de sub placă")
+                    elif t_stuck > STUCK_TIME:
+                        if clear >= CROUCH_BELOW:
+                            switch("RIDICARE", f"blocat {STUCK_TIME:.0f} s, are loc să se ridice")
+                        else:  # sub placă: reia coborârea în patru labe, cu comandă mică înainte
+                            print(f"[TRACE] t={t:6.2f} s  blocat {STUCK_TIME:.0f} s în patru labe: reia așezarea")
+                            events.append((t, "PATRU_LABE", "blocat: reia așezarea"))
+                            t_state, t_stuck = 0.0, 0.0
                     elif t_bad > BAD_TIME and clear >= CROUCH_BELOW:
                         switch("RIDICARE", f"răsturnat (piept_jos={chest:.2f}), are loc să se ridice")
                 elif state == "RIDICARE":
@@ -258,7 +269,7 @@ def main():
                     if t_state < CRAWL_SETTLE:  # întâi coboară în patru labe, aproape pe loc
                         vx, wz = 0.1, 0.0
                     else:
-                        vx, wz = 0.3 * max(0.0, math.cos(err)), max(-0.5, min(0.5, 1.5 * err))
+                        vx, wz = max(CRAWL_MIN_VX, 0.3 * math.cos(err)), max(-0.5, min(0.5, 1.5 * err))
                 else:
                     vx, wz = 0.0, 0.0
                 vel_cmd.set(vx, 0.0, wz)
@@ -271,7 +282,8 @@ def main():
                 # tranziție lină: la schimbarea politicii, pornește de la ultima acțiune a celei vechi și trece
                 # liniar spre cea nouă în BLEND_TIME (altfel articulațiile sar dintr-o postură în alta)
                 if policy != cur_policy:
-                    cur_policy, a_hold, t_blend = policy, a_last, 0.0
+                    # spre patru labe nu se amestecă: o postură la jumătate între mers și târâre dezechilibrează
+                    cur_policy, a_hold, t_blend = policy, (None if policy == "crawl" else a_last), 0.0
                 if a_hold is not None and t_blend < BLEND_TIME:
                     w = t_blend / BLEND_TIME
                     action = (1.0 - w) * a_hold + w * action

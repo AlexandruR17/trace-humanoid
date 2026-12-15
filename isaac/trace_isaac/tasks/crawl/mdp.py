@@ -112,3 +112,9 @@ def head_clearance(env: ManagerBasedRLEnv, min_height: float, asset_cfg: SceneEn
     """Cât coboară creștetul capului (estimat) sub `min_height` [m]: capul nu are voie să atingă solul."""
     return (min_height - torso_point_height(env, HEAD_OFFSET, asset_cfg)).clamp(min=0.0)
 
+
+
+# --- v6: fără căderi pe spate la coborârea din picioare ------------------------------------
+def chest_up(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg) -> torch.Tensor:
+    """1 când pieptul (axa x a trunchiului) e orientat în sus (pe spate), 0 când e orizontal sau în jos."""
+    return _axis_w(_torso_quat(env, asset_cfg), 0)[:, 2].clamp(min=0.0)
