@@ -691,6 +691,14 @@ Corecturi în misiune (`trace_mission.py`):
 
 Corectura în antrenament: Crawl v6 (A12).
 
+### M7b. Retest doar cu corecturile din script (aceleași politici)
+
+- **Nu mai cade pe spate.** Intră în patru labe la t = 28.3 s și ajunge cu pieptul în jos (`piept_jos` 0.99, bazinul la 0.36 m).
+- **Coborârea e încă agitată:** bazinul urcă întâi la 0.73 m, robotul alunecă 0.8 m lateral și atinge 0.76 m/s.
+- **Oprirea a durat 5 s:** la comanda 0, mersul ghemuit încă alunecă înainte cu 0.11–0.17 m/s, deci pragul de 0.15 m/s
+  era rar ținut 1 s, iar robotul a intrat 0.7 m sub placă înainte să se lase jos. Corectură: așteaptă cel mult 2 s
+  (`STOP_MAX`), apoi coboară oricum.
+
 ## A12. TRACE-G1-Crawl v6 (coborâre prin îngenunchere, fără căderi pe spate)
 
 Ajustare fină din Crawl v5 (`2026-12-14_18-06-29/model_7996.pt`), 1500 de iterații.

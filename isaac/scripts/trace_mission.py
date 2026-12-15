@@ -85,6 +85,7 @@ STOP_TIME = 1.0  # [s] oprire în picioare în fața plăcii, înainte de târâ
 BAD_TIME = 1.5  # [s] răsturnat (pe spate / șezând) în patru labe -> ridicare, dacă are loc
 BLEND_TIME = 0.6  # [s] la trecerea spre mers sau ridicare, acțiunile trec treptat de la vechea politică la cea nouă
 STOP_SPEED = 0.15  # [m/s] înainte de patru labe robotul trebuie să fie aproape oprit
+STOP_MAX = 2.0  # [s] dar nu așteaptă mai mult de atât (la comanda 0, mersul ghemuit încă alunecă înainte)
 STUCK_TIME = 4.0  # [s] în patru labe, fără deplasare: robotul e blocat
 CRAWL_MIN_VX = 0.1  # [m/s] în patru labe comanda nu coboară la 0: la 0 politica stă pe loc și nu se mai întoarce
 RISE_TIMEOUT = 5.0  # [s] dacă nu reușește să se ridice și tavanul e jos, revine în patru labe
@@ -166,16 +167,16 @@ def main():
         dt = env.step_dt
 
         state, t, t_state, t_open, t_stand, t_fall = "MERS", 0.0, 0.0, 0.0, 0.0, 0.0
-        t_print, t_bad, t_stop, t_stuck, vx, wz = -1.0, 0.0, 0.0, 0.0, 0.0, 0.0
+        t_print, t_bad, t_stop, t_stuck, t_low, vx, wz = -1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
         events = [(0.0, "MERS", "start")]
         rows = []
         cur_policy, a_hold, a_last, t_blend = "multimode", None, None, BLEND_TIME
 
         def switch(new: str, why: str):
-            nonlocal state, t_state, t_open, t_stand, t_fall, t_bad, t_stop, t_stuck
+            nonlocal state, t_state, t_open, t_stand, t_fall, t_bad, t_stop, t_stuck, t_low
             print(f"[TRACE] t={t:6.2f} s  {state} -> {new}  ({why})")
             events.append((t, new, why))
-            state, t_state, t_open, t_stand, t_fall, t_bad, t_stop, t_stuck = new, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
+            state, t_state, t_open, t_stand, t_fall, t_bad, t_stop, t_stuck, t_low = new, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
 
         wall0 = time.time()
         with torch.inference_mode():
@@ -218,12 +219,13 @@ def main():
                 elif state in ("MERS", "GHEMUIT"):
                     t_fall = t_fall + dt if (h < FALL_HEIGHT or upright < 0.8) else 0.0
                     t_stop = t_stop + dt if (clear < CRAWL_BELOW and speed < STOP_SPEED) else 0.0
+                    t_low = t_low + dt if clear < CRAWL_BELOW else 0.0
                     if t_fall > FALL_TIME:
                         if clear >= CROUCH_BELOW:
                             switch("RIDICARE", "cădere")
                         else:
                             switch("PATRU_LABE", f"cădere sub placă ({clear:.2f} m): se ridică în patru labe")
-                    elif t_stop > STOP_TIME:  # s-a oprit în fața plăcii joase
+                    elif t_stop > STOP_TIME or t_low > STOP_MAX:  # s-a oprit în fața plăcii joase
                         switch("PATRU_LABE", f"spațiu liber {clear:.2f} m")
                     elif state == "MERS" and clear < CROUCH_BELOW:
                         switch("GHEMUIT", f"spațiu liber {clear:.2f} m")
