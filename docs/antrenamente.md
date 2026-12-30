@@ -736,18 +736,42 @@ fost continuat din `model_8150.pt` cu încă 1346 de iterații, până la `model
 - **Nu mai stă pe spate**, iar umerii și capul stau sus, chiar dacă jumătate din episoade pornesc acum în picioare.
 - **Genunchii tot nu ating solul.** Contactul genunchiului e un semnal 0 sau 1: politica nu primește nimic până nu
   pune deja genunchiul jos, deci nu are de unde afla că merită. Corectura e o recompensă continuă (A13).
-- **Rata de reușită scade la 53%**, pentru că episoadele care pornesc în picioare trebuie întâi să coboare.
-  Viteza și rotirea sunt puțin mai bune decât la v5.
+- **Rata de reușită (53%) nu e relevantă la patru labe.** `Metrics/success_rate` din Isaac Lab compară comanda cu
+  viteza din cadrul bazinului, care în patru labe e înclinat spre sol. Viteza reală de mers se citește din
+  `crawl_lin_vel`, calculat în cadrul de târâre. La fel se citește și valoarea de 96.7% de la v5.
+- Viteza și rotirea sunt puțin mai bune decât la v5.
 
 ## A13. TRACE-G1-Crawl v7 (genunchii jos, cu recompensă continuă)
 
-Ajustare fină din Crawl v6 (`model_9495.pt`, din folderul continuării de la A12), 1500 de iterații.
+Ajustare fină din Crawl v6 (`2026-12-30_18-53-14/model_9495.pt`), 1500 de iterații.
 
 | Schimbare | v6 | v7 |
 |---|---|---|
 | `knees_low` (genunchii coborâți: 0 la 0.35 m, 1 la 0.08 m) | – | +2.0 |
 
-Rezultate: _de completat după antrenament._
+### Rezultate
+
+Folderul este `2026-12-30_20-40-09`, ultimul model `model_10994.pt`, durata ~65.6 min. Valorile sunt media ultimelor
+10 puncte, citite cu `rezumat_antrenament.py`.
+
+| Termen | v6 | v7 |
+|---|---|---|
+| `crawl_lin_vel` (max 1.5) | 0.84 | 1.01 |
+| `track_ang_vel_z_exp` (max 1.0) | 0.66 | 0.60 |
+| `knees_low` (max 2.0) | – | 1.24 (genunchii la ~0.18 m în medie, estimat din recompensă) |
+| `knee_support` | 0.001 | 0.001 (genunchii tot nu ating solul) |
+| `shoulders_lift` (max 1.5) | 1.46 | 1.48 |
+| `torso_lift` (max 1.0) | 0.92 | 0.88 |
+| `head_below_waist` | −0.009 | −0.003 |
+| `joint_deviation_hip` | −0.077 | −0.161 |
+| `action_rate_l2` | −0.617 | −0.680 |
+| Deviația standard a acțiunilor | 0.98 | 1.03 |
+
+### Observații
+
+- **Merge mai repede înainte** (67% din maxim, față de 56%), dar se rotește puțin mai slab.
+- **Genunchii sunt coborâți, dar nu puși pe sol.** Robotul merge tot pe mâini și tălpi, cu picioarele flexate.
+- Mișcările sunt puțin mai bruște, iar șoldurile se abat mai mult de la poziția neutră. Postura se verifică vizual.
 
 ## Politicile finale folosite în proiect
 
