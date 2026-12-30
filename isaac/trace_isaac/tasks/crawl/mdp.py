@@ -129,3 +129,27 @@ def knees_low(env: ManagerBasedRLEnv, low: float, high: float, asset_cfg: SceneE
     """
     h = env.scene[asset_cfg.name].data.body_pos_w.torch[:, asset_cfg.body_ids, 2] - env.scene.env_origins[:, 2].unsqueeze(1)
     return ((high - h) / (high - low)).clamp(0.0, 1.0).mean(dim=1)
+
+
+# --- v8: mersul trebuie să aducă mai mult decât statul pe loc -------------------------------
+def crawl_progress(env: ManagerBasedRLEnv, command_name: str, asset_cfg: SceneEntityCfg) -> torch.Tensor:
+    """Fracția din viteza înainte comandată care e atinsă: 0 pe loc, 1 la viteza cerută, negativ înapoi.
+
+    `track_crawl_lin_vel_exp` dă multe puncte și pe loc, la comenzi mici. Aici statul pe loc dă exact 0.
+    """
+    cmd = env.command_manager.get_command(command_name)[:, 0]
+    v = crawl_frame_velocity(env, asset_cfg)[:, 0]
+    return torch.where(cmd > 0.05, (v / cmd.clamp(min=0.05)).clamp(-1.0, 1.0), torch.zeros_like(v))
+
+
+def turn_progress(env: ManagerBasedRLEnv, command_name: str, asset_cfg: SceneEntityCfg) -> torch.Tensor:
+    """Fracția din viteza de rotire comandată (în jurul verticalei) care e atinsă; 0 la comenzi sub 0.1 rad/s."""
+    cmd = env.command_manager.get_command(command_name)[:, 2]
+    wz = env.scene[asset_cfg.name].data.root_ang_vel_w.torch[:, 2]
+    ratio = (wz * torch.sign(cmd) / cmd.abs().clamp(min=0.1)).clamp(-1.0, 1.0)
+    return torch.where(cmd.abs() > 0.1, ratio, torch.zeros_like(wz))
+
+
+def pelvis_overspeed(env: ManagerBasedRLEnv, max_speed: float, asset_cfg: SceneEntityCfg) -> torch.Tensor:
+    """Cât trece viteza bazinului peste `max_speed` [m/s]: fără aruncări la coborârea în patru labe."""
+    return (env.scene[asset_cfg.name].data.root_lin_vel_w.torch.norm(dim=1) - max_speed).clamp(min=0.0)

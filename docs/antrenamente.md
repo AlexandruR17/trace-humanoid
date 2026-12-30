@@ -616,7 +616,7 @@ Folderul este `2026-12-14_18-06-29`. Iterațiile 5998–7996, în continuarea lu
 - **Genunchii nu ating solul.** Recompensa de +0.25 a fost prea mică față de costul de a coborî bazinul. Robotul
   a ales sprijinul pe mâini și pe tălpi, cu picioarele flexate. Se verifică vizual dacă postura arată bine.
 - **Merge mai încet:** urmărirea vitezei scade de la 81% la 55% din maxim, iar a rotirii de la 80% la 62%.
-  Postura cu capul sus e mai grea. Pentru misiune, viteza comandată în patru labe (0.3 m/s) poate fi prea mare.
+  Un robot nemișcat ar lua ~59% și ~77%, deci v5 stă mai mult pe loc (observat abia la M8). Pentru misiune, viteza comandată în patru labe (0.3 m/s) poate fi prea mare.
 
 
 ## A11. TRACE-G1-StandUp v3 (ridicare lentă)
@@ -769,9 +769,41 @@ Folderul este `2026-12-30_20-40-09`, ultimul model `model_10994.pt`, durata ~65.
 
 ### Observații
 
-- **Merge mai repede înainte** (67% din maxim, față de 56%), dar se rotește puțin mai slab.
+- **Aproape nu merge.** Un robot care stă pe loc ia deja ~0.88 la `crawl_lin_vel` și ~0.77 la rotire, deci 1.01 și 0.60
+  nu înseamnă mers. Testul M8 confirmă: robotul rămâne nemișcat.
 - **Genunchii sunt coborâți, dar nu puși pe sol.** Robotul merge tot pe mâini și tălpi, cu picioarele flexate.
 - Mișcările sunt puțin mai bruște, iar șoldurile se abat mai mult de la poziția neutră. Postura se verifică vizual.
+
+## M8. Al optulea test de misiune (MultiMode v3 + Crawl v7 + StandUp v3)
+
+Mersul și mersul ghemuit merg bine. La t = 25.3 s robotul coboară în patru labe fără să cadă, în postura dorită
+(spatele orizontal, capul sus, mâinile pe sol, picioarele flexate), apoi **rămâne nemișcat** la x = 11.33, y = −0.74,
+la comanda (0.26 m/s, 0.5 rad/s). Reluarea așezării după 4 s nu ajută. În fața lui nu e niciun obstacol.
+
+Cauza e în recompense. Comanda de viteză pornea de la 0, iar `crawl_lin_vel` = exp(−eroare²/0.25²) dă puncte și pe loc:
+
+| | Pe loc (calculat) | v4 | v5 | v6 | v7 |
+|---|---|---|---|---|---|
+| `crawl_lin_vel` (max 1.5) | 0.88 | 1.22 | 0.83 | 0.84 | 1.01 |
+| `track_ang_vel_z_exp` (max 1.0) | 0.77 | 0.80 | 0.62 | 0.66 | 0.60 |
+
+De la v5, recompensele de postură au făcut statul pe loc mai avantajos decât mersul. Coborârea e și ea bruscă:
+bazinul atinge 1.62 m/s și se mută 0.55 m lateral.
+
+## A14. TRACE-G1-Crawl v8 (patru labe, cu mers)
+
+Ajustare fină din Crawl v7 (`2026-12-30_20-40-09/model_10994.pt`), 1500 de iterații.
+
+| Schimbare | v7 | v8 |
+|---|---|---|
+| `crawl_progress` (fracția din viteza comandată; pe loc = 0) | – | +3.0 |
+| `turn_progress` (la fel, pentru rotire) | – | +1.0 |
+| `pelvis_overspeed` (bazinul peste 0.8 m/s) | – | −2.0 |
+| `knees_low` | +2.0 | +1.0 |
+| Comanda înainte | 0–0.4 m/s | 0.1–0.4 m/s |
+| `entropy_coef` | 0.008 | 0.004 |
+
+Rezultate: _de completat după antrenament._
 
 ## Politicile finale folosite în proiect
 

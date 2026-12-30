@@ -44,6 +44,15 @@ v7 (după A12: genunchii tot nu atingeau solul, `knee_support` 0.001; contactul 
 pe care politica nu-l găsește dacă nu pune deja genunchii jos):
   - recompensă continuă pentru genunchii coborâți (`knees_low`: 0 la 0.35 m, 1 la 0.08 m), pondere 2.0;
   - fine-tune din v6.
+
+v8 (după testul M8: robotul coboară în patru labe, apoi stă nemișcat la comanda de 0.26 m/s; `crawl_lin_vel`
+dădea 0.88 din 1.5 și pentru stat pe loc, iar v5–v7 au 0.83–1.01, deci au învățat mai ales să stea):
+  - `crawl_progress` și `turn_progress`: 0 puncte pe loc, maxim la viteza comandată;
+  - comanda înainte pornește de la 0.1 m/s (v7: 0), pe lângă 10% episoade cu comanda 0;
+  - penalizare când bazinul trece de 0.8 m/s (coborâre bruscă);
+  - `knees_low` scade de la 2.0 la 1.0: picioarele flexate ajung, genunchii nu trebuie puși pe sol;
+  - `entropy_coef` 0.004 (v7: 0.008), ca mersul să nu depindă de zgomotul din antrenament;
+  - fine-tune din v7.
 """
 from isaaclab.managers import EventTermCfg as EventTerm
 from isaaclab.managers import RewardTermCfg as RewTerm
@@ -105,9 +114,17 @@ class CrawlRewards(G1Rewards):
     # v7: semnal continuu pentru genunchi jos (0.35 m -> 0, 0.08 m -> 1; genunchiul în picioare e la ~0.3 m)
     knees_low = RewTerm(
         func=cr_mdp.knees_low,
-        weight=2.0,
+        weight=1.0,  # v8 (v7: 2.0)
         params={"low": 0.08, "high": 0.35, "asset_cfg": SceneEntityCfg("robot", body_names=".*_knee_link")},
     )
+    # v8: pe loc = 0 puncte, la viteza comandată = maxim
+    crawl_progress = RewTerm(
+        func=cr_mdp.crawl_progress, weight=3.0, params={"command_name": "base_velocity", "asset_cfg": TORSO}
+    )
+    turn_progress = RewTerm(
+        func=cr_mdp.turn_progress, weight=1.0, params={"command_name": "base_velocity", "asset_cfg": TORSO}
+    )
+    pelvis_overspeed = RewTerm(func=cr_mdp.pelvis_overspeed, weight=-2.0, params={"max_speed": 0.8, "asset_cfg": TORSO})
 
 
 @configclass
@@ -147,7 +164,7 @@ class TraceG1CrawlEnvCfg(G1RoughEnvCfg):
         cmd.rel_heading_envs = 0.0
         cmd.rel_standing_envs = 0.1
         cmd.debug_vis = False  # săgețile se desenează în cadrul bazinului, care aici arată în jos
-        cmd.ranges.lin_vel_x = (0.0, 0.4)
+        cmd.ranges.lin_vel_x = (0.1, 0.4)  # v8 (v7: de la 0.0); misiunea comandă 0.1–0.3 m/s
         cmd.ranges.lin_vel_y = (0.0, 0.0)
         cmd.ranges.ang_vel_z = (-0.5, 0.5)
 
