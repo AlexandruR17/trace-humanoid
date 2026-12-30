@@ -3,7 +3,9 @@
 Cele patru moduri de deplasare (se aleg după spațiul liber de deasupra și din față):
   MERS        (MultiMode)  în picioare, spațiu liber ≥ 1.45 m.
   GHEMUIT     (MultiMode)  spațiu liber 1.0–1.45 m; înălțimea bazinului e coborâtă automat după tavan.
-  PATRU_LABE  (Crawl)      spațiu liber < 1.0 m (`--quad_below`): se oprește, apoi se lasă în patru labe.
+  PATRU_LABE  (ciclu fix)  spațiu liber < 1.0 m (`--quad_below`): se oprește, coboară printr-o secvență fixă și merge
+                           cu un ciclu calculat (`trace_isaac/quad_gait.py`), fără antrenament. Dacă se răstoarnă,
+                           politica Crawl îl aduce înapoi în patru labe. `--quad politica` = varianta veche, doar Crawl.
   RIDICARE    (StandUp)    după o cădere, dacă are loc să stea în picioare (≥ 1.45 m), sau când iese de sub
                            plăci (cer liber 2 s). Dacă a căzut sub o placă, se „ridică” în patru labe
                            (politica Crawl știe să se întoarcă de pe spate pe burtă și să se ridice pe palme).
@@ -25,6 +27,10 @@ parser = argparse.ArgumentParser(description="Misiunea TRACE în clădirea prăb
 parser.add_argument("--multimode", default="auto", help="politica de mers (implicit: cel mai nou antrenament complet)")
 parser.add_argument("--standup", default="auto", help="politica de ridicare (implicit: cel mai nou antrenament complet)")
 parser.add_argument("--crawl", default="auto", help="politica de târâre (implicit: cel mai nou antrenament complet)")
+parser.add_argument(
+    "--quad", choices=["ciclu", "politica"], default="ciclu",
+    help="mersul în patru labe: ciclu = coborâre și ciclu calculate; politica = rețeaua Crawl",
+)
 parser.add_argument("--no_real_time", action="store_true", help="nu încetini simularea la timp real")
 parser.add_argument(
     "--scene", choices=["cartier", "coridor"], default="cartier",
@@ -47,11 +53,13 @@ import os  # noqa: E402
 import time  # noqa: E402
 from datetime import datetime  # noqa: E402
 
+import numpy as np  # noqa: E402
 import torch  # noqa: E402
 
 import isaaclab.utils.math as math_utils  # noqa: E402
 from isaaclab_tasks.utils import parse_env_cfg  # noqa: E402
 
+from trace_isaac.quad_gait import QuadGait  # noqa: E402
 import trace_isaac.tasks  # noqa: E402, F401  (înregistrează TRACE-G1-Mission)
 from trace_isaac.tasks.mission.viewer import MissionViewer  # noqa: E402
 from trace_isaac.tasks.multimode.mdp import ground_height  # noqa: E402
@@ -88,6 +96,9 @@ STOP_SPEED = 0.15  # [m/s] înainte de patru labe robotul trebuie să fie aproap
 STOP_MAX = 2.0  # [s] dar nu așteaptă mai mult de atât (la comanda 0, mersul ghemuit încă alunecă înainte)
 STUCK_TIME = 4.0  # [s] în patru labe, fără deplasare: robotul e blocat
 CRAWL_MIN_VX = 0.1  # [m/s] în patru labe comanda nu coboară la 0: la 0 politica stă pe loc și nu se mai întoarce
+QUAD_VX, QUAD_WZ = 0.33, 0.4  # [m/s], [rad/s] comanda maximă a ciclului calculat
+TIP_CHEST, TIP_TIME = 0.4, 0.4  # ciclul: pieptul nu mai e spre sol de TIP_TIME s -> politica Crawl îl redresează
+UP_CHEST, UP_TIME = 0.85, 1.0  # redresat: din nou în patru labe de UP_TIME s -> reia ciclul
 RISE_TIMEOUT = 5.0  # [s] dacă nu reușește să se ridice și tavanul e jos, revine în patru labe
 
 
@@ -151,6 +162,14 @@ def main():
         torso_id = robot.find_bodies("torso_link")[0][0]
         print(f"[TRACE] robot: {robot.num_joints} articulații, acțiuni: {env.action_manager.total_action_dim}")
 
+        # ciclul de patru labe dă ținte de articulații; acțiunea mediului = (țintă - poziția implicită) / scară
+        gait = QuadGait(list(robot.joint_names))
+        act_term = env.action_manager.get_term("joint_pos")
+        act_scale = float(act_term.cfg.scale)
+        q_def = robot.data.default_joint_pos.torch[0]
+        if list(act_term._joint_names) != list(robot.joint_names):  # noqa: SLF001
+            raise RuntimeError("Ordinea articulațiilor din acțiune diferă de cea a robotului.")
+
         obs, _ = env.reset()
         viewer = MissionViewer(env, *scene_meshes(args_cli.scene), follow=not args_cli.free_camera)
         for name, pol in policies.items():  # verificare de dimensiuni înainte de start
@@ -171,11 +190,22 @@ def main():
         events = [(0.0, "MERS", "start")]
         rows = []
         cur_policy, a_hold, a_last, t_blend = "multimode", None, None, BLEND_TIME
+        quad_mode, t_tip = "politica", 0.0  # „ciclu” sau „politica” (redresare), doar în PATRU_LABE
+
+        def quad_start():
+            """Pornește ciclul de la ultimele ținte trimise motoarelor."""
+            nonlocal quad_mode, t_tip
+            low = h < 0.5 and chest > 0.7
+            q_now = q_def if a_last is None else q_def + act_scale * a_last[0]
+            gait.start(q_now.cpu().numpy().astype(np.float64), already_low=low)
+            quad_mode, t_tip = "ciclu", 0.0
 
         def switch(new: str, why: str):
             nonlocal state, t_state, t_open, t_stand, t_fall, t_bad, t_stop, t_stuck, t_low
             print(f"[TRACE] t={t:6.2f} s  {state} -> {new}  ({why})")
             events.append((t, new, why))
+            if new == "PATRU_LABE" and args_cli.quad == "ciclu":
+                quad_start()
             state, t_state, t_open, t_stand, t_fall, t_bad, t_stop, t_stuck, t_low = new, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
 
         wall0 = time.time()
@@ -233,10 +263,11 @@ def main():
                         switch("MERS", f"spațiu liber {min(clear, 9.99):.2f} m")
                 elif state == "PATRU_LABE":
                     t_open = t_open + dt if clear > OPEN_ABOVE else 0.0
+                    settle = max(CRAWL_SETTLE, float(gait.ends[-1]) + 1.0) if args_cli.quad == "ciclu" else CRAWL_SETTLE
                     # răsturnat: jos, dar nu cu pieptul spre sol (pe spate sau șezând)
-                    bad = t_state > CRAWL_SETTLE and h < 0.45 and chest < 0.3
+                    bad = t_state > settle and h < 0.45 and chest < 0.3
                     t_bad = t_bad + dt if bad else 0.0
-                    t_stuck = t_stuck + dt if (t_state > CRAWL_SETTLE and speed < 0.03) else 0.0
+                    t_stuck = t_stuck + dt if (t_state > settle and speed < 0.03) else 0.0
                     if t_open > OPEN_TIME:
                         switch("RIDICARE", "a ieșit de sub placă")
                     elif t_stuck > STUCK_TIME:
@@ -246,6 +277,8 @@ def main():
                             print(f"[TRACE] t={t:6.2f} s  blocat {STUCK_TIME:.0f} s în patru labe: reia așezarea")
                             events.append((t, "PATRU_LABE", "blocat: reia așezarea"))
                             t_state, t_stuck = 0.0, 0.0
+                            if args_cli.quad == "ciclu":
+                                quad_start()
                     elif t_bad > BAD_TIME and clear >= CROUCH_BELOW:
                         switch("RIDICARE", f"răsturnat (piept_jos={chest:.2f}), are loc să se ridice")
                 elif state == "RIDICARE":
@@ -267,6 +300,10 @@ def main():
                     wz = max(-0.8, min(0.8, 1.5 * err))
                     if clear < CRAWL_BELOW:  # placă joasă în față: întâi se oprește în picioare
                         vx, wz = 0.0, 0.0
+                elif state == "PATRU_LABE" and args_cli.quad == "ciclu" and quad_mode == "ciclu":
+                    # încetinește când e strâmb, dar nu se oprește: rotirea cere și ea pași
+                    vx = 0.0 if gait.settling else QUAD_VX * max(0.3, math.cos(err))
+                    wz = 0.0 if gait.settling else max(-QUAD_WZ, min(QUAD_WZ, 1.5 * err))
                 elif state == "PATRU_LABE":
                     if t_state < CRAWL_SETTLE:  # întâi coboară în patru labe, aproape pe loc
                         vx, wz = 0.1, 0.0
@@ -280,12 +317,33 @@ def main():
                           "PATRU_LABE": "crawl", "RIDICARE": "standup"}[state]
                 if state == "GASIT" and events[-2][1] == "PATRU_LABE":
                     policy = "crawl"
-                action = policies[policy](obs[policy])
+                if policy == "crawl" and args_cli.quad == "ciclu":
+                    # răsturnat în timpul ciclului -> politica Crawl; înapoi în patru labe -> reia ciclul
+                    if quad_mode == "ciclu":
+                        t_tip = t_tip + dt if chest < TIP_CHEST and not gait.settling else 0.0
+                        if t_tip > TIP_TIME or (gait.settling and gait.t > gait.ends[-1] and chest < TIP_CHEST):
+                            print(f"[TRACE] t={t:6.2f} s  răsturnat în patru labe: redresare cu politica Crawl")
+                            events.append((t, state, "răsturnat: redresare cu politica Crawl"))
+                            quad_mode, t_tip = "politica", 0.0
+                    else:
+                        t_tip = t_tip + dt if chest > UP_CHEST and speed < 0.3 else 0.0
+                        if t_tip > UP_TIME:
+                            print(f"[TRACE] t={t:6.2f} s  redresat: reia ciclul de patru labe")
+                            events.append((t, state, "redresat: reia ciclul"))
+                            quad_start()
+                    if quad_mode == "ciclu":
+                        still = state == "GASIT"
+                        q_ref = gait.step(dt, 0.0 if still else vx, 0.0 if still else wz)
+                        policy = "ciclu"
+                if policy == "ciclu":
+                    action = ((torch.as_tensor(q_ref, dtype=q_def.dtype, device=dev) - q_def) / act_scale).unsqueeze(0)
+                else:
+                    action = policies[policy](obs[policy])
                 # tranziție lină: la schimbarea politicii, pornește de la ultima acțiune a celei vechi și trece
                 # liniar spre cea nouă în BLEND_TIME (altfel articulațiile sar dintr-o postură în alta)
                 if policy != cur_policy:
                     # spre patru labe nu se amestecă: o postură la jumătate între mers și târâre dezechilibrează
-                    cur_policy, a_hold, t_blend = policy, (None if policy == "crawl" else a_last), 0.0
+                    cur_policy, a_hold, t_blend = policy, (None if policy in ("crawl", "ciclu") else a_last), 0.0
                 if a_hold is not None and t_blend < BLEND_TIME:
                     w = t_blend / BLEND_TIME
                     action = (1.0 - w) * a_hold + w * action

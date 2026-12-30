@@ -140,7 +140,8 @@ față. Nu se folosește scanerul de pe trunchi, care în patru labe nu mai priv
 
 - **MERS** cu MultiMode, când spațiul liber e ≥ 1.45 m;
 - **GHEMUIT** cu MultiMode, când spațiul liber e între 1.0 și 1.45 m (bazinul coboară automat după tavan);
-- **PATRU_LABE** cu Crawl, când spațiul liber e < 1.0 m (`--quad_below`): se oprește 1 s, apoi se lasă în patru labe;
+- **PATRU_LABE** când spațiul liber e < 1.0 m (`--quad_below`): se oprește, coboară printr-o secvență fixă și merge cu un ciclu
+  calculat (`trace_isaac/quad_gait.py`). Dacă se răstoarnă, politica Crawl îl redresează. `--quad politica` folosește doar Crawl;
 - **RIDICARE** cu StandUp, după 2 s de spațiu liber > 1.6 m sau după o cădere acolo unde are loc să stea în picioare. Dacă a căzut sub o placă, se ridică în patru labe (Crawl);
 - **GĂSIT**: oprire la 1.3 m de victimă.
 

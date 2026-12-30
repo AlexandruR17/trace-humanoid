@@ -1,0 +1,84 @@
+"""Patru labe fără antrenament: coborâre în secvență fixă + ciclu de mers calculat prin cinematică inversă.
+
+Mișcarea e gata calculată în `quad_gait.npz` (ținte de articulații), pe modelul G1 cu 37 de articulații, același
+ca în Isaac Lab. A fost optimizată în MuJoCo cu rigiditățile și cuplurile din `robots.py`:
+  - coborârea: ghemuit adânc -> mâinile pe sol -> patru labe (~2.7 s, treceri line);
+  - mersul: ciclu „lateral” (picior stâng, mână stângă, picior drept, mână dreaptă), ~0.33 m/s, cu rotire ±0.4 rad/s.
+
+Modulul folosește doar numpy, deci același cod rulează și în Isaac (`scripts/trace_mission.py`), și în MuJoCo.
+"""
+from __future__ import annotations
+
+import os
+
+import numpy as np
+
+DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "quad_gait.npz")
+
+
+def _smooth(u: float) -> float:
+    u = min(max(u, 0.0), 1.0)
+    return u * u * (3.0 - 2.0 * u)
+
+
+class QuadGait:
+    """Dă ținta de poziție a fiecărei articulații [rad], în ordinea `joint_names`."""
+
+    def __init__(self, joint_names: list[str], path: str = DATA):
+        z = np.load(path)
+        src = [str(n) for n in z["names"]]
+        order = [src.index(n) for n in joint_names]
+        self.table = z["table"][..., order]  # [viteză, rotire, fază, articulație]
+        self.speeds, self.turns, self.period = z["speeds"], z["turns"], float(z["period"])
+        self.keys, self.key_times = z["keys"][:, order], z["key_times"]
+        self.stance = z["stance"][order]
+        self.phase = self.v = self.w = 0.0
+        self.seq, self.ends, self.t = [self.stance, self.stance], np.array([0.0, 1.0]), 1.0
+        self.walk = 0.0  # 0 = stă în patru labe, 1 = ciclul de mers
+        self.last = self.stance.copy()
+
+    def start(self, q_now: np.ndarray, already_low: bool = False):
+        """Pornește de la țintele curente `q_now`: coborâre completă sau, dacă e deja jos, direct așezarea."""
+        if already_low:
+            self.seq, times = [q_now, self.stance], [1.0]
+        else:
+            self.seq, times = [q_now, *self.keys, self.stance], list(self.key_times)
+        self.ends = np.cumsum([0.0, *times])
+        self.t = self.phase = self.v = self.w = self.walk = 0.0
+
+    @property
+    def settling(self) -> bool:
+        """Adevărat cât timp coboară și se așază (încă 0.5 s după ultima poziție)."""
+        return self.t < self.ends[-1] + 0.5
+
+    def _lookup(self) -> np.ndarray:
+        def cell(grid, x):
+            x = min(max(x, grid[0]), grid[-1])
+            i = min(int(np.searchsorted(grid, x, side="right")) - 1, len(grid) - 2)
+            return i, (x - grid[i]) / (grid[i + 1] - grid[i])
+
+        (i, a), (j, b) = cell(self.speeds, self.v), cell(self.turns, self.w)
+        n = self.table.shape[2]
+        k = (self.phase % 1.0) * n
+        k0, c = int(k) % n, k - int(k)
+        t = (1 - c) * self.table[:, :, k0] + c * self.table[:, :, (k0 + 1) % n]
+        return (1 - a) * ((1 - b) * t[i, j] + b * t[i, j + 1]) + a * ((1 - b) * t[i + 1, j] + b * t[i + 1, j + 1])
+
+    def step(self, dt: float, vx: float, wz: float) -> np.ndarray:
+        self.t += dt
+        if self.settling:
+            s = min(int(np.searchsorted(self.ends, self.t, side="right")) - 1, len(self.seq) - 1)
+            if s >= len(self.seq) - 1:
+                self.last = self.stance.copy()
+            else:
+                u = _smooth((self.t - self.ends[s]) / (self.ends[s + 1] - self.ends[s]))
+                self.last = (1 - u) * self.seq[s] + u * self.seq[s + 1]
+            return self.last
+        moving = vx > 0.02 or abs(wz) > 0.05
+        self.walk = min(max(self.walk + (dt if moving else -dt) / 0.5, 0.0), 1.0)
+        self.v += min(max(vx - self.v, -0.5 * dt), 0.5 * dt)  # accelerație limitată
+        self.w += 0.1 * (wz - self.w)
+        if self.walk > 0.0:
+            self.phase += dt / self.period
+        self.last = (1 - self.walk) * self.stance + self.walk * self._lookup()
+        return self.last

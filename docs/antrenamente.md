@@ -803,7 +803,33 @@ Ajustare fină din Crawl v7 (`2026-12-30_20-40-09/model_10994.pt`), 1500 de iter
 | Comanda înainte | 0–0.4 m/s | 0.1–0.4 m/s |
 | `entropy_coef` | 0.008 | 0.004 |
 
-Rezultate: _de completat după antrenament._
+Configurația a trecut `check_task.py`, dar **nu a fost antrenată**: am schimbat abordarea (A15).
+
+## A15. Patru labe fără antrenament: coborâre fixă + ciclu calculat
+
+După șapte versiuni de Crawl, descrierea mișcării prin recompense a tot lăsat scurtături (capul jos, apoi statul pe
+loc). Noua abordare dă robotului mișcarea gata calculată (`isaac/trace_isaac/quad_gait.py` și `quad_gait.npz`):
+
+- **coborârea:** ghemuit adânc -> mâinile pe sol -> patru labe, prin poziții fixe, cu treceri line (~2.7 s);
+- **mersul:** picior stâng, mână stângă, picior drept, mână dreaptă; țintele vin din cinematică inversă, iar
+  direcția se corectează prin pași mai lungi pe o parte;
+- **redresarea:** dacă se răstoarnă, politica Crawl v7 (bună la postură) îl aduce înapoi în patru labe.
+
+Parametrii au fost căutați automat în MuJoCo (metoda entropiei încrucișate), pe modelul G1 cu 37 de articulații din
+MuJoCo Menagerie, cu rigiditățile, amortizările și cuplurile din Isaac și cu trasee de moloz schimbate la fiecare pas.
+
+### Verificare în MuJoCo (nu în Isaac)
+
+| Test | Rezultat |
+|---|---|
+| Geometria din `site.py`, de la x = 11.2 la 17.6 m, coborâre inclusă, frecare 0.6–1.0, 40 de porniri | 36 din 40 reușite |
+| Tunel de 0.75 m cu moloz de aproximativ aceeași densitate, trasee nevăzute | 15 din 24 |
+| Același tunel, cu moloz de ~4 ori mai des | 2 din 24 |
+| Durata trecerii în geometria din `site.py` | ~20 s |
+| Viteza maximă a bazinului la coborâre, la trecerile reușite | 0.47–0.94 m/s (Crawl v7 în Isaac: 1.62 m/s) |
+
+Limite: pe moloz des se răstoarnă; redresarea cu politica Crawl nu e inclusă în test; contactele din PhysX pot da alt
+rezultat. Testul din Isaac (M9) decide dacă rămâne așa sau dacă se antrenează o corecție peste ciclu.
 
 ## Politicile finale folosite în proiect
 
