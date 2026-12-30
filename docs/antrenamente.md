@@ -709,6 +709,44 @@ Ajustare fină din Crawl v5 (`2026-12-14_18-06-29/model_7996.pt`), 1500 de itera
 | `chest_up` (pieptul orientat în sus) | – | −2.0 |
 | `knee_support` (genunchi pe sol) | +0.25 | +1.0 |
 
+### Rezultate
+
+Antrenamentul s-a oprit prima dată după 154 de iterații (`2026-12-17_02-28-02`, ultimul model `model_8150.pt`) și a
+fost continuat din `model_8150.pt` cu încă 1346 de iterații, până la `model_9495.pt`. A doua parte: 3668.8 s (~61 min),
+~36 400 de pași/s.
+
+| Termen | v5 | v6 |
+|---|---|---|
+| Recompensă medie | 48.0 | 48.8 |
+| `crawl_lin_vel` (max 1.5) | 0.83 | 0.86 |
+| `track_ang_vel_z_exp` (max 1.0) | 0.62 | 0.67 |
+| `torso_lift` (max 1.0) | 0.88 | 0.89 |
+| `shoulders_lift` (max 1.5) | 1.41 | 1.45 (umerii sus 97% din timp) |
+| `head_below_waist` | −0.019 | −0.009 |
+| `head_clearance` | −0.018 | −0.017 |
+| `chest_up` | – | −0.007 (aproape niciodată pe spate) |
+| `knee_support` | 0.000 | 0.001 (genunchii tot nu ating solul) |
+| `chest_down` (max 0.5) | 0.43 | 0.45 |
+| Rată de reușită | 96.7% | 53.3% |
+| Lungimea episodului | 750 | 750 |
+| Deviația standard a acțiunilor | 0.92 | 0.98 |
+
+### Observații
+
+- **Nu mai stă pe spate**, iar umerii și capul stau sus, chiar dacă jumătate din episoade pornesc acum în picioare.
+- **Genunchii tot nu ating solul.** Contactul genunchiului e un semnal 0 sau 1: politica nu primește nimic până nu
+  pune deja genunchiul jos, deci nu are de unde afla că merită. Corectura e o recompensă continuă (A13).
+- **Rata de reușită scade la 53%**, pentru că episoadele care pornesc în picioare trebuie întâi să coboare.
+  Viteza și rotirea sunt puțin mai bune decât la v5.
+
+## A13. TRACE-G1-Crawl v7 (genunchii jos, cu recompensă continuă)
+
+Ajustare fină din Crawl v6 (`model_9495.pt`, din folderul continuării de la A12), 1500 de iterații.
+
+| Schimbare | v6 | v7 |
+|---|---|---|
+| `knees_low` (genunchii coborâți: 0 la 0.35 m, 1 la 0.08 m) | – | +2.0 |
+
 Rezultate: _de completat după antrenament._
 
 ## Politicile finale folosite în proiect

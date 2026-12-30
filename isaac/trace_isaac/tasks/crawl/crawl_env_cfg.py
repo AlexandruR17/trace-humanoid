@@ -39,6 +39,11 @@ pentru că v5 coboară mai greu din picioare și genunchii nu atingeau solul):
   - penalizare când pieptul e orientat în sus (căzut pe spate);
   - recompensa pentru genunchi pe sol crește de la 0.25 la 1.0 (coborâre prin îngenunchere, sprijin pe mâini și genunchi);
   - fine-tune din v5.
+
+v7 (după A12: genunchii tot nu atingeau solul, `knee_support` 0.001; contactul e un semnal 0/1 rar,
+pe care politica nu-l găsește dacă nu pune deja genunchii jos):
+  - recompensă continuă pentru genunchii coborâți (`knees_low`: 0 la 0.35 m, 1 la 0.08 m), pondere 2.0;
+  - fine-tune din v6.
 """
 from isaaclab.managers import EventTermCfg as EventTerm
 from isaaclab.managers import RewardTermCfg as RewTerm
@@ -96,6 +101,12 @@ class CrawlRewards(G1Rewards):
         func=mdp.undesired_contacts,  # numără genunchii pe sol; cu pondere pozitivă devine recompensă
         weight=1.0,  # v6 (v5: 0.25)
         params={"sensor_cfg": SceneEntityCfg("contact_forces", body_names=".*_knee_link"), "threshold": 1.0},
+    )
+    # v7: semnal continuu pentru genunchi jos (0.35 m -> 0, 0.08 m -> 1; genunchiul în picioare e la ~0.3 m)
+    knees_low = RewTerm(
+        func=cr_mdp.knees_low,
+        weight=2.0,
+        params={"low": 0.08, "high": 0.35, "asset_cfg": SceneEntityCfg("robot", body_names=".*_knee_link")},
     )
 
 

@@ -118,3 +118,14 @@ def head_clearance(env: ManagerBasedRLEnv, min_height: float, asset_cfg: SceneEn
 def chest_up(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg) -> torch.Tensor:
     """1 când pieptul (axa x a trunchiului) e orientat în sus (pe spate), 0 când e orizontal sau în jos."""
     return _axis_w(_torso_quat(env, asset_cfg), 0)[:, 2].clamp(min=0.0)
+
+
+# --- v7: genunchii jos, cu un semnal continuu (contactul singur e prea rar ca să fie învățat) -------
+def knees_low(env: ManagerBasedRLEnv, low: float, high: float, asset_cfg: SceneEntityCfg) -> torch.Tensor:
+    """Media pe genunchi: 1 când genunchiul e la sol (h <= low), 0 când e sus (h >= high); liniar între.
+
+    Spre deosebire de contactul cu solul (0 sau 1), recompensa crește cu fiecare centimetru coborât,
+    deci politica află în ce direcție să-și ducă genunchii chiar înainte să-i pună jos.
+    """
+    h = env.scene[asset_cfg.name].data.body_pos_w.torch[:, asset_cfg.body_ids, 2] - env.scene.env_origins[:, 2].unsqueeze(1)
+    return ((high - h) / (high - low)).clamp(0.0, 1.0).mean(dim=1)
