@@ -32,6 +32,13 @@ class QuadGait:
         self.speeds, self.turns, self.period = z["speeds"], z["turns"], float(z["period"])
         self.keys, self.key_times = z["keys"][:, order], z["key_times"]
         self.stance = z["stance"][order]
+        # cât din decalajul picioarelor (unul mai în față, la oprirea din mers) se păstrează în fiecare poziție
+        self.keep = z["keep"] if "keep" in z else np.zeros(len(self.keys))
+        names = list(joint_names)
+        self.pairs = [
+            (names.index(f"left_{j}"), names.index(f"right_{j}"))
+            for j in ("hip_pitch_joint", "knee_joint", "ankle_pitch_joint")
+        ]
         self.phase = self.v = self.w = 0.0
         self.seq, self.ends, self.t = [self.stance, self.stance], np.array([0.0, 1.0]), 1.0
         self.walk = 0.0  # 0 = stă în patru labe, 1 = ciclul de mers
@@ -42,7 +49,12 @@ class QuadGait:
         if already_low:
             self.seq, times = [q_now, self.stance], [1.0]
         else:
-            self.seq, times = [q_now, *self.keys, self.stance], list(self.key_times)
+            split = np.zeros_like(q_now)  # partea antisimetrică stânga-dreapta a picioarelor
+            for a, b in self.pairs:
+                split[a] = (q_now[a] - q_now[b]) / 2
+                split[b] = -split[a]
+            keys = [k + c * split for k, c in zip(self.keys, self.keep)]
+            self.seq, times = [q_now, *keys, self.stance], list(self.key_times)
         self.ends = np.cumsum([0.0, *times])
         self.t = self.phase = self.v = self.w = self.walk = 0.0
 

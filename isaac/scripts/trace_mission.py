@@ -97,6 +97,8 @@ STOP_MAX = 2.0  # [s] dar nu așteaptă mai mult de atât (la comanda 0, mersul 
 STUCK_TIME = 4.0  # [s] în patru labe, fără deplasare: robotul e blocat
 CRAWL_MIN_VX = 0.1  # [m/s] în patru labe comanda nu coboară la 0: la 0 politica stă pe loc și nu se mai întoarce
 QUAD_VX, QUAD_WZ = 0.33, 0.4  # [m/s], [rad/s] comanda maximă a ciclului calculat
+FEET_SPLIT = 0.06  # [m] coboară doar când tălpile sunt aproape paralele (altfel se răsucește și cade)
+FEET_MAX = 5.0  # [s] cât așteaptă cel mult momentul acesta în fața plăcii
 TIP_CHEST, TIP_TIME = 0.4, 0.4  # ciclul: pieptul nu mai e spre sol de TIP_TIME s -> politica Crawl îl redresează
 UP_CHEST, UP_TIME = 0.85, 1.0  # redresat: din nou în patru labe de UP_TIME s -> reia ciclul
 RISE_TIMEOUT = 5.0  # [s] dacă nu reușește să se ridice și tavanul e jos, revine în patru labe
@@ -160,6 +162,7 @@ def main():
         robot = env.scene["robot"]
         vel_cmd = env.command_manager.get_term("base_velocity")
         torso_id = robot.find_bodies("torso_link")[0][0]
+        feet_id = [robot.find_bodies(f"{s}_ankle_roll_link")[0][0] for s in ("left", "right")]
         print(f"[TRACE] robot: {robot.num_joints} articulații, acțiuni: {env.action_manager.total_action_dim}")
 
         # ciclul de patru labe dă ținte de articulații; acțiunea mediului = (țintă - poziția implicită) / scară
@@ -190,6 +193,15 @@ def main():
         events = [(0.0, "MERS", "start")]
         rows = []
         cur_policy, a_hold, a_last, t_blend = "multimode", None, None, BLEND_TIME
+        out_dir = os.path.abspath(os.path.join("logs", "trace_mission"))
+        os.makedirs(out_dir, exist_ok=True)
+        out = os.path.join(out_dir, datetime.now().strftime("%Y-%m-%d_%H-%M-%S") + ".csv")
+        quad_out = out[:-4] + "_patru_labe.npz"
+
+        def save_quad():
+            np.savez_compressed(quad_out, log=np.array(quad_log), names=np.array(robot.joint_names))
+
+        quad_log = []  # toate datele din patru labe, pentru reproducerea căderilor în MuJoCo
         quad_mode, t_tip = "politica", 0.0  # „ciclu” sau „politica” (redresare), doar în PATRU_LABE
 
         def quad_start():
@@ -238,6 +250,10 @@ def main():
                     robot.data.body_quat_w.torch[0, torso_id], torch.tensor([1.0, 0.0, 0.0], device=dev)
                 )[2].item()
                 speed = torch.linalg.norm(robot.data.root_lin_vel_w.torch[0, :2]).item()
+                # cât e talpa stângă în fața celei drepte, pe direcția de mers [m]
+                fp = robot.data.body_pos_w.torch[0]
+                fd = fp[feet_id[0]] - fp[feet_id[1]]
+                split = fd[0].item() * math.cos(heading) + fd[1].item() * math.sin(heading)
                 if t - t_print >= 1.0:  # un rând pe secundă în consolă, pentru diagnostic
                     t_print = t
                     print(f"[TRACE]   t={t:6.2f} {state:10s} x={px:6.2f} y={py:5.2f} h={h:4.2f} vertical={upright:4.2f} "
@@ -255,7 +271,10 @@ def main():
                             switch("RIDICARE", "cădere")
                         else:
                             switch("PATRU_LABE", f"cădere sub placă ({clear:.2f} m): se ridică în patru labe")
-                    elif t_stop > STOP_TIME or t_low > STOP_MAX:  # s-a oprit în fața plăcii joase
+                    elif (t_stop > STOP_TIME or t_low > STOP_MAX) and (
+                        args_cli.quad == "politica" or abs(split) < FEET_SPLIT or t_low > FEET_MAX
+                    ):  # s-a oprit în fața plăcii joase, cu tălpile aproape paralele
+                        print(f"[TRACE] coborâre: tălpi decalate {split:+.2f} m, viteză {speed:.2f} m/s")
                         switch("PATRU_LABE", f"spațiu liber {clear:.2f} m")
                     elif state == "MERS" and clear < CROUCH_BELOW:
                         switch("GHEMUIT", f"spațiu liber {clear:.2f} m")
@@ -321,7 +340,9 @@ def main():
                     # răsturnat în timpul ciclului -> politica Crawl; înapoi în patru labe -> reia ciclul
                     if quad_mode == "ciclu":
                         t_tip = t_tip + dt if chest < TIP_CHEST and not gait.settling else 0.0
-                        if t_tip > TIP_TIME or (gait.settling and gait.t > gait.ends[-1] and chest < TIP_CHEST):
+                        if t_tip > TIP_TIME or (
+                            gait.settling and ((gait.t > gait.ends[-1] and chest < TIP_CHEST) or (h < 0.28 and chest < 0.2))
+                        ):
                             print(f"[TRACE] t={t:6.2f} s  răsturnat în patru labe: redresare cu politica Crawl")
                             events.append((t, state, "răsturnat: redresare cu politica Crawl"))
                             quad_mode, t_tip = "politica", 0.0
@@ -349,6 +370,17 @@ def main():
                     action = (1.0 - w) * a_hold + w * action
                     t_blend += dt
                 a_last = action.clone()
+                if state == "PATRU_LABE":
+                    quad_log.append(np.concatenate([
+                        [t, float(quad_mode == "ciclu"), gait.t, vx, wz], robot.data.root_pos_w.torch[0].cpu().numpy(),
+                        robot.data.root_quat_w.torch[0].cpu().numpy(), robot.data.root_lin_vel_w.torch[0].cpu().numpy(),
+                        robot.data.root_ang_vel_w.torch[0].cpu().numpy(), robot.data.joint_pos.torch[0].cpu().numpy(),
+                        robot.data.joint_vel.torch[0].cpu().numpy(), (q_def + act_scale * action[0]).cpu().numpy(),
+                    ]))
+                    if len(quad_log) == 1:
+                        print(f"[TRACE] jurnal patru labe: {quad_out}")
+                    if len(quad_log) % 250 == 0:  # la 5 s, ca să rămână și dacă fereastra e închisă brusc
+                        save_quad()
                 obs, _, _, _, _ = env.step(action)
 
                 rows.append(
@@ -364,13 +396,12 @@ def main():
                         time.sleep(lag)
 
         # --- jurnal
-        out_dir = os.path.abspath(os.path.join("logs", "trace_mission"))
-        os.makedirs(out_dir, exist_ok=True)
-        out = os.path.join(out_dir, datetime.now().strftime("%Y-%m-%d_%H-%M-%S") + ".csv")
         with open(out, "w", newline="") as f:
             w = csv.writer(f)
             w.writerow(["t", "mod", "x", "y", "h_bazin", "spatiu_liber", "vx_cmd", "wz_cmd", "vertical", "piept_jos", "viteza"])
             w.writerows(rows)
+        if quad_log:
+            save_quad()
         print("\n[TRACE] rezumat misiune:")
         for te, st, why in events:
             print(f"   t={te:6.2f} s  {st:9s} {why}")

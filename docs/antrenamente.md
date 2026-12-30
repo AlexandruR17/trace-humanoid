@@ -828,6 +828,23 @@ MuJoCo Menagerie, cu rigiditățile, amortizările și cuplurile din Isaac și c
 | Durata trecerii în geometria din `site.py` | ~20 s |
 | Viteza maximă a bazinului la coborâre, la trecerile reușite | 0.47–0.94 m/s (Crawl v7 în Isaac: 1.62 m/s) |
 
+### M9. Primul test în Isaac
+
+Robotul ajunge jos lângă a doua placă, apoi **cade pe o parte**, la vreo 1 m în dreapta axei (observat din captură;
+logul nu a fost încă analizat). Ipoteza, verificată în MuJoCo: se oprește din mers cu un picior mai în față, iar
+coborârea fusese reglată cu tălpile paralele. Pe porniri variate (viteză, înclinare, rotire, decalaj), 160 de încercări:
+
+| Decalajul tălpilor la pornire | Coborârea inițială | Coborârea reoptimizată |
+|---|---|---|
+| sub 0.05 m | 154 | 155 |
+| sub 0.10 m | 152 | 158 |
+| sub 0.20 m | 131 | 141 |
+
+Corecturi: coborârea a fost reoptimizată și păstrează o parte din decalaj până pune mâinile jos; misiunea așteaptă ca
+tălpile să fie la cel mult 6 cm una față de alta (cel mult 5 s); redresarea pornește și dacă ajunge pe spate în timpul
+coborârii. Traseul complet din tabelul de sus dă acum 35 din 40, practic la fel. Misiunea salvează și un jurnal
+`*_patru_labe.npz`, cu care căderea poate fi reprodusă în MuJoCo.
+
 Limite: pe moloz des se răstoarnă; redresarea cu politica Crawl nu e inclusă în test; contactele din PhysX pot da alt
 rezultat. Testul din Isaac (M9) decide dacă rămâne așa sau dacă se antrenează o corecție peste ciclu.
 
