@@ -54,15 +54,16 @@ TRACE sends in a humanoid robot that:
 - **watches its motors and battery** (electro-thermal model, energy balance) and returns in time.
 
 Everything runs in **NVIDIA Isaac Sim / Isaac Lab**, with the **Unitree G1** robot (37 joints) physically
-simulated in PhysX. Every joint has the real torque limits of its motor. Walking, crawling and getting up
-are **neural-network policies trained with reinforcement learning** (PPO), with 4096 simulated robots in
-parallel on the GPU.
+simulated in PhysX. Every joint has the real torque limits of its motor. Walking, crouched walking
+and getting up after a fall are **neural-network policies trained with reinforcement learning** (PPO), with
+4096 simulated robots in parallel on the GPU. Walking on all fours uses **computed trajectories**: inverse
+kinematics and optimization in MuJoCo, with no training.
 
 <div align="center">
 
 | 🧠 Trained RL policies | ⏱️ Total training time | 🤖 Simulation steps | 🧪 Mission tests |
 |:---:|:---:|:---:|:---:|
-| **3** (11 versions) | **~12 h 08 min** on GPU | **~2.26 billion** | **5** (M1–M5), all documented |
+| **3** (13 versions) | **~14 h 20 min** on GPU | **~2.56 billion** | **11** (M1–M11), all documented |
 
 </div>
 
@@ -73,11 +74,11 @@ parallel on the GPU.
 The robot picks its mode from the free space, computed from the scene geometry: the lowest slab above it
 and up to 1.6 m ahead.
 
-| | Mode | When | Policy | Evidence |
+| | Mode | When | Control | Evidence |
 |:---:|---|---|---|:---:|
 | **1** | **Walk** | free space ≥ 1.45 m | MultiMode | <img src="results/media/misiune_m4_trecere.gif" width="260"> |
 | **2** | **Crouch** | 1.0 – 1.45 m | MultiMode (pelvis lowered to fit the ceiling) | <img src="results/media/misiune_m1_intrare.gif" width="260"> |
-| **3** | **All fours** | < 1.0 m | Crawl | <img src="results/media/crawl_v2.gif" width="260"> |
+| **3** | **All fours** | < 1.0 m | computed trajectories; Crawl for recovery | <img src="results/media/crawl_v2.gif" width="260"> |
 | **4** | **Recovery after a fall** | depends on space: upright if there is room, otherwise on all fours | StandUp / Crawl | <img src="results/media/standup_v2.gif" width="260"> |
 
 ```mermaid
@@ -113,8 +114,9 @@ flowchart LR
     subgraph POL["RL policies (PyTorch, exported .pt / .onnx)"]
         MM["MultiMode<br/>walk + crouch"]
         SU["StandUp<br/>get up"]
-        CR["Crawl<br/>all fours"]
+        CR["Crawl<br/>recovery on all fours"]
     end
+    QG["Computed trajectories<br/>descent · all fours · rise"]
     subgraph BRAIN["TRACE mission"]
         FSM["State machine<br/>4 modes"]
         CLR["Free space<br/>from geometry"]
@@ -124,8 +126,8 @@ flowchart LR
     end
     SENS --> MM & SU & CR
     SCENE --> CLR --> FSM
-    FSM -->|selects policy| MM & SU & CR
-    MM & SU & CR -->|joint targets 50 Hz| G1
+    FSM -->|selects mode| MM & SU & CR & QG
+    MM & SU & CR & QG -->|joint targets 50 Hz| G1
     NAV -.-> FSM
     PER -.-> FSM
     MEC -.-> FSM
@@ -189,6 +191,12 @@ All policies are trained with **PPO (RSL-RL)** in Isaac Lab, on **4096 robots in
 | A9 | MultiMode | v3 | crouched walking on the feet, not the knees | +1500 | 68 min | knees on the ground ~0.2% of the time, arms −23% |
 | A10 | Crawl | v5 | all fours with shoulders and head up | +2000 | 86 min | shoulders up 94% of the time, speed 55% of max |
 | A11 | StandUp | v3 | slow rise (max 0.4 m/s) | +1500 | 45 min | just as reliable (~93% standing), calmer motion |
+| A12 | Crawl | v6 | getting down by kneeling | +1500 | ~68 min | no longer falls backwards, but often stands still |
+| A13 | Crawl | v7 | knees down | +1500 | 66 min | good posture, but stays in place in the mission (M8) |
+
+From v5 on, the posture rewards made standing still pay more than walking. Instead of one more training run, walking on
+all fours was replaced with computed trajectories (A15 in the log). MuJoCo check: 35 of 40 complete passes under the
+0.75 m slab and 80 of 80 rises.
 
 ### Learning progress
 
@@ -238,6 +246,12 @@ policies in the full scene.
 | **M3** | switches wrongly between crawling and getting up at the entrance | the ceiling scanner is mounted on the torso and no longer looks up on all fours | free space computed from the scene geometry |
 | **M4** | ends up sitting after switching to crawl | a posture never seen in training | tip-over detection + recovery based on space |
 | **M5** | trips over a stone when switching to crawl mid-walk | Crawl trained only on a flat floor, from rest | stop before crawling + Crawl v4 (rubble, starting from a walk) |
+| **M6** | reaches the victim, but keeps its head near the ground on all fours and gets up abruptly | the reward only asked for a high waist; the rise was too fast | Crawl v5, StandUp v3 |
+| **M7** | falls backwards while getting down on all fours | starts the descent while still walking | waits until stopped + Crawl v6 |
+| **M8** | gets down well, then stays still | the rewards paid for standing still | computed descent and all-fours gait |
+| **M9** | falls next to the 0.75 m slab | probably started with one foot ahead | waits for parallel feet, re-optimized descent |
+| **M10** | passes under the slab on all fours, but gets up strangely | StandUp is trained for falls, not for all fours | computed rise |
+| **M11** | appears to work, including the rise | – | to be confirmed with a recorded run |
 
 | M1: entering the building | M3: getting on all fours at the entrance | M4: the analysed fall |
 |:---:|:---:|:---:|
@@ -317,6 +331,7 @@ scripts/
 tests/                      # unit tests (pytest)
 isaac/                      # the trace_isaac Isaac Lab package, see isaac/README.md
   trace_isaac/robots.py     # G1 with real torque limits
+  trace_isaac/quad_gait.py  # all fours: computed descent, gait and rise
   trace_isaac/tasks/
     multimode/              # TRACE-G1-MultiMode: walk + crouch, terrain with low ceilings
     standup/                # TRACE-G1-StandUp: getting up after a fall
@@ -367,7 +382,8 @@ All tasks and options are described in [isaac/README.md](isaac/README.md) (in Ro
 ### Done ✅
 
 - the offline modules (mechatronics, perception, navigation, mission), with tests and a demo;
-- the MultiMode v3, StandUp v3 and Crawl v5 policies, all on the G1 with real torques;
+- the MultiMode v3, StandUp v3 and Crawl v7 policies, all on the G1 with real torques;
+- getting down, walking and rising on all fours, on computed trajectories;
 - the Bucharest district and the collapsed block;
 - the Isaac mission with the 4 modes, space-aware recovery, the camera and the diagnostic log.
 

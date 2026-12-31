@@ -863,8 +863,15 @@ mâinile pe sol, apoi ghemuit și în picioare, cu echilibrare din glezne. Rezul
 Netestat în MuJoCo: ridicarea pe moloz și preluarea de către MultiMode. Politica StandUp rămâne pentru căderi și ca
 rezervă dacă traiectoria eșuează.
 
+### M11. Test cu ridicarea calculată
+
+Observat de operator: misiunea pare să meargă, inclusiv ridicarea din patru labe. Fără log și fără clip salvate; ajungerea
+la victimă fără căderi rămâne de confirmat cu o rulare înregistrată. După testele din MuJoCo (35 din 40 de treceri pe
+sub placă), sunt de așteptat și rulări nereușite.
+
 Limite: pe moloz des se răstoarnă; redresarea cu politica Crawl nu e inclusă în test; contactele din PhysX pot da alt
-rezultat. Testul din Isaac (M9) decide dacă rămâne așa sau dacă se antrenează o corecție peste ciclu.
+rezultat. După M10 și M11 rămâne așa, fără o corecție antrenată
+peste ciclu; Crawl v8 (A14) nu se mai antrenează.
 
 ## Politicile finale folosite în proiect
 
@@ -874,7 +881,10 @@ Toate sunt în `C:\dev\IsaacLab\logs\rsl_rl\`. Copia de siguranță e în `Docum
 |---|---|---|---|
 | Mers + ghemuit (A9, v3) | `trace_g1_multimode` | `2026-12-13_20-43-12` | `model_5997.pt` |
 | Ridicare (A11, v3) | `trace_g1_standup` | `2026-12-15_00-59-00` | `model_5997.pt` |
-| Patru labe (A10, v5) | `trace_g1_crawl` | `2026-12-14_18-06-29` | `model_7996.pt` |
+| Redresare în patru labe (A13, v7) | `trace_g1_crawl` | `2026-12-30_20-40-09` | `model_10994.pt` |
+
+Coborârea în patru labe, mersul în patru labe și ridicarea din patru labe nu sunt politici: sunt traiectorii calculate
+(`isaac/trace_isaac/quad_gait.py` și `quad_gait.npz`, A15).
 
 Variante anterioare, păstrate pentru comparație:
 
@@ -884,6 +894,8 @@ Variante anterioare, păstrate pentru comparație:
 - Crawl v2: `trace_g1_crawl/2026-12-04_18-27-20`;
 - Crawl v3: `trace_g1_crawl/2026-12-04_21-24-20`;
 - Crawl v4: `trace_g1_crawl/2026-12-05_02-34-21`;
+- Crawl v5: `trace_g1_crawl/2026-12-14_18-06-29`;
+- Crawl v6: `trace_g1_crawl/2026-12-30_18-53-14`;
 - MultiMode v1: `trace_g1_multimode/2026-12-03_00-10-49`;
 - MultiMode v2: `trace_g1_multimode/2026-12-04_23-01-05`.
 

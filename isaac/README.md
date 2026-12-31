@@ -22,7 +22,7 @@ Instalarea e „editabilă”: după `git pull` în `trace-humanoid` modificări
 | `TRACE-G1-Crawl` | deplasare în patru labe sub un plafon jos, pe moloz, după comanda de viteză |
 | `TRACE-G1-Mission` | cartier din București cu un bloc prăbușit (fără antrenament): misiunea completă cu cele trei politici |
 
-Versiunile curente: MultiMode v3, StandUp v3, Crawl v5. Istoria antrenamentelor, cu configurații,
+Versiunile curente: MultiMode v3, StandUp v3, Crawl v7 (doar pentru redresare; mersul în patru labe e calculat). Istoria antrenamentelor, cu configurații,
 rezultate și imagini, e în `docs/antrenamente.md`. Antrenamentele noi pornesc de la versiunea anterioară
 (`--checkpoint <folder>\model_XXXX.pt`). Atenție: ultimul model al unei ajustări fine de 1500 de iterații
 pornite de la `model_N.pt` e `model_{N+1499}.pt` (de exemplu 2999 → 4498).
@@ -142,7 +142,7 @@ față. Nu se folosește scanerul de pe trunchi, care în patru labe nu mai priv
 - **GHEMUIT** cu MultiMode, când spațiul liber e între 1.0 și 1.45 m (bazinul coboară automat după tavan);
 - **PATRU_LABE** când spațiul liber e < 1.0 m (`--quad_below`): se oprește, coboară printr-o secvență fixă și merge cu un ciclu
   calculat (`trace_isaac/quad_gait.py`). Dacă se răstoarnă, politica Crawl îl redresează. `--quad politica` folosește doar Crawl;
-- **RIDICARE** cu StandUp, după 2 s de spațiu liber > 1.6 m sau după o cădere acolo unde are loc să stea în picioare. Dacă a căzut sub o placă, se ridică în patru labe (Crawl);
+- **RIDICARE** după 2 s de spațiu liber > 1.6 m, pe o traiectorie calculată din patru labe; cu StandUp după o cădere acolo unde are loc să stea în picioare. Dacă a căzut sub o placă, se ridică în patru labe (Crawl);
 - **GĂSIT**: oprire la 1.3 m de victimă.
 
 ```bat

@@ -54,15 +54,16 @@ TRACE trimite înăuntru un robot umanoid care:
 - **își supraveghează motoarele și bateria** (model electro-termic, bilanț energetic) și se întoarce la timp.
 
 Totul rulează în **NVIDIA Isaac Sim / Isaac Lab**, cu robotul **Unitree G1** (37 de articulații) simulat
-fizic în PhysX. Fiecare articulație are limitele reale de cuplu ale motoarelor. Comportamentele de mers, de
-târâre și de ridicare sunt **politici de rețele neuronale antrenate prin învățare prin întărire** (PPO), cu
-4096 de roboți simulați în paralel pe placa video.
+fizic în PhysX. Fiecare articulație are limitele reale de cuplu ale motoarelor. Mersul, mersul ghemuit și
+ridicarea după cădere sunt **politici de rețele neuronale antrenate prin învățare prin întărire** (PPO), cu
+4096 de roboți simulați în paralel pe placa video. Mersul în patru labe folosește **traiectorii calculate**:
+cinematică inversă și optimizare în MuJoCo, fără antrenament.
 
 <div align="center">
 
 | 🧠 Politici RL antrenate | ⏱️ Timp total de antrenament | 🤖 Pași de simulare | 🧪 Teste de misiune |
 |:---:|:---:|:---:|:---:|
-| **3** (11 versiuni) | **~12 h 08 min** pe GPU | **~2.26 miliarde** | **5** (M1–M5), toate documentate |
+| **3** (13 versiuni) | **~14 h 20 min** pe GPU | **~2.56 miliarde** | **11** (M1–M11), toate documentate |
 
 </div>
 
@@ -73,11 +74,11 @@ târâre și de ridicare sunt **politici de rețele neuronale antrenate prin în
 Robotul își alege singur modul după spațiul liber, calculat din geometria scenei: cea mai joasă placă
 deasupra lui și până la 1.6 m în față.
 
-| | Mod | Când | Politica | Dovadă |
+| | Mod | Când | Controlul | Dovadă |
 |:---:|---|---|---|:---:|
 | **1** | **Mers** | spațiu liber ≥ 1.45 m | MultiMode | <img src="results/media/misiune_m4_trecere.gif" width="260"> |
 | **2** | **Ghemuit** | 1.0 – 1.45 m | MultiMode (bazinul coboară după tavan) | <img src="results/media/misiune_m1_intrare.gif" width="260"> |
-| **3** | **În patru labe** | < 1.0 m | Crawl | <img src="results/media/crawl_v2.gif" width="260"> |
+| **3** | **În patru labe** | < 1.0 m | traiectorii calculate; Crawl pentru redresare | <img src="results/media/crawl_v2.gif" width="260"> |
 | **4** | **Ridicare după cădere** | după spațiu: în picioare dacă are loc, altfel în patru labe | StandUp / Crawl | <img src="results/media/standup_v2.gif" width="260"> |
 
 ```mermaid
@@ -113,8 +114,9 @@ flowchart LR
     subgraph POL["Politici RL (PyTorch, exportate .pt / .onnx)"]
         MM["MultiMode<br/>mers + ghemuit"]
         SU["StandUp<br/>ridicare"]
-        CR["Crawl<br/>patru labe"]
+        CR["Crawl<br/>redresare în patru labe"]
     end
+    QG["Traiectorii calculate<br/>coborâre · patru labe · ridicare"]
     subgraph BRAIN["Misiunea TRACE"]
         FSM["Automat de stări<br/>4 moduri"]
         CLR["Spațiu liber<br/>din geometrie"]
@@ -124,8 +126,8 @@ flowchart LR
     end
     SENS --> MM & SU & CR
     SCENE --> CLR --> FSM
-    FSM -->|alege politica| MM & SU & CR
-    MM & SU & CR -->|ținte articulații 50 Hz| G1
+    FSM -->|alege modul| MM & SU & CR & QG
+    MM & SU & CR & QG -->|ținte articulații 50 Hz| G1
     NAV -.-> FSM
     PER -.-> FSM
     MEC -.-> FSM
@@ -189,6 +191,12 @@ cea anterioară (fine-tuning). Jurnalul complet, cu configurațiile, tabelele de
 | A9 | MultiMode | v3 | mers ghemuit pe tălpi, nu în genunchi | +1500 | 68 min | genunchi pe sol ~0.2% din timp, brațe −23% |
 | A10 | Crawl | v5 | patru labe cu umerii și capul sus | +2000 | 86 min | umerii sus 94% din timp, viteză 55% din maxim |
 | A11 | StandUp | v3 | ridicare lentă (max 0.4 m/s) | +1500 | 45 min | la fel de sigură (~93% în picioare), mișcări mai calme |
+| A12 | Crawl | v6 | coborâre prin îngenunchere | +1500 | ~68 min | nu mai cade pe spate, dar stă mult pe loc |
+| A13 | Crawl | v7 | genunchii jos | +1500 | 66 min | postură bună, dar în misiune rămâne pe loc (M8) |
+
+De la v5, recompensele de postură au făcut statul pe loc mai avantajos decât mersul. În loc de încă un antrenament,
+mersul în patru labe a fost înlocuit cu traiectorii calculate (A15 în jurnal). Verificarea în MuJoCo: 35 din 40 de
+treceri complete pe sub placa de 0.75 m și 80 din 80 de ridicări.
 
 ### Evoluția învățării
 
@@ -238,6 +246,12 @@ documentată. Testele se fac cu politicile reale, în scena completă.
 | **M3** | comută greșit între târâre și ridicare la intrare | scanerul de tavan e prins de trunchi, iar în patru labe nu mai privește în sus | spațiul liber calculat din geometria scenei |
 | **M4** | rămâne șezând după trecerea în târâre | poziție nevăzută la antrenament | detectarea răsturnării + ridicare după spațiu |
 | **M5** | se împiedică de o piatră când intră în târâre din mers | Crawl antrenat doar pe podea plată, de pe loc | oprire înainte de târâre + Crawl v4 (moloz, pornire din mers) |
+| **M6** | ajunge la victimă, dar în patru labe ține capul aproape de sol și se ridică brusc | recompensa cerea doar talia sus; ridicarea era prea rapidă | Crawl v5, StandUp v3 |
+| **M7** | cade pe spate la coborârea în patru labe | începe coborârea încă în mers | așteaptă oprirea + Crawl v6 |
+| **M8** | coboară bine, apoi rămâne nemișcat | recompensele plăteau statul pe loc | coborâre și mers în patru labe calculate |
+| **M9** | cade lângă placa de 0.75 m | probabil pornea cu un picior mai în față | așteaptă tălpile paralele, coborâre reoptimizată |
+| **M10** | trece pe sub placă în patru labe, dar se ridică ciudat | StandUp e antrenat pentru căderi, nu pentru patru labe | ridicare calculată |
+| **M11** | pare să meargă, inclusiv ridicarea | – | de confirmat cu o rulare înregistrată |
 
 | M1: intrarea în bloc | M3: trecerea în patru labe la intrare | M4: căderea analizată |
 |:---:|:---:|:---:|
@@ -317,6 +331,7 @@ scripts/
 tests/                      # teste unitare (pytest)
 isaac/                      # pachetul Isaac Lab trace_isaac, vezi isaac/README.md
   trace_isaac/robots.py     # G1 cu limitele reale de cuplu
+  trace_isaac/quad_gait.py  # patru labe: coborâre, mers și ridicare calculate
   trace_isaac/tasks/
     multimode/              # TRACE-G1-MultiMode: mers + ghemuit, teren cu tavane joase
     standup/                # TRACE-G1-StandUp: ridicare după cădere
@@ -367,7 +382,8 @@ Toate task-urile și opțiunile sunt descrise în [isaac/README.md](isaac/README
 ### Gata ✅
 
 - modulele offline (mecatronică, percepție, navigație, misiune), cu teste și demo;
-- politicile MultiMode v3, StandUp v3 și Crawl v5, toate pe G1 cu cupluri reale;
+- politicile MultiMode v3, StandUp v3 și Crawl v7, toate pe G1 cu cupluri reale;
+- coborârea, mersul și ridicarea din patru labe, pe traiectorii calculate;
 - cartierul din București și blocul prăbușit;
 - misiunea în Isaac, cu cele 4 moduri, ridicarea după spațiu, camera și jurnalul de diagnostic.
 
