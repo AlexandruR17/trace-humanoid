@@ -334,14 +334,15 @@ def spawn_realistic_city(stage, prim_path: str, cfg, root: str | None = None, lo
             if not meshes:
                 continue
         spec = _spec(name, color)
-        mat = visuals.make_material(stage, f"{prim_path}/Looks/{name}", spec, root, preview)
+        mat = visuals.make_material(stage, f"{prim_path}/Looks/{name}", spec, root, preview, local)
         visuals.write_trimesh(stage, f"{prim_path}/{name}", trimesh.util.concatenate(meshes), mat, spec.get("tile", 1.0))
     # --- copacii apropiați
     src = f"{root}/{visuals.TREES}/Red_Ash.usd"
     rng = np.random.default_rng(cfg.seed)
     model = visuals.tree_model(local(src) if local else src, rng)
     h0 = max(tri[..., 2].max() for tri, _ in model.values())
-    mats = {k: visuals.make_material(stage, f"{prim_path}/Looks/{k}", visuals.MATERIALS[k], root, preview) for k in model}
+    mats = {k: visuals.make_material(stage, f"{prim_path}/Looks/{k}", visuals.MATERIALS[k], root, preview, local)
+            for k in model}
     for i, (x, y, h) in enumerate(parts.trees):
         if not near[i]:
             continue

@@ -197,6 +197,14 @@ def main():
                 raise RuntimeError(f"Politica `{name}` nu acceptă observațiile ({obs[name].shape[1]} valori): {e}")
         print("[TRACE] toate cele trei politici acceptă observațiile; pornesc misiunea.")
 
+        if site_cfg is not None:
+            robot_pos = robot.data.root_pos_w.torch[0].tolist()
+            viewer.update(tuple(robot_pos), robot.data.heading_w.torch[0].item())  # camera e deja la robot
+            try:
+                viewer.wait_loaded()
+            except Exception as e:  # noqa: BLE001  (așteptarea nu trebuie să oprească misiunea)
+                print(f"[TRACE] nu pot aștepta încărcarea ({type(e).__name__}: {e}); pornesc misiunea")
+
         origin = env.scene.env_origins[0]
         goal = origin + torch.tensor(env_cfg.victim_offset, device=dev)
         corridor_y = origin[1].item()
@@ -429,6 +437,8 @@ def main():
                     lag = wall0 + t - time.time()
                     if lag > 0:
                         time.sleep(lag)
+                    elif lag < -0.5:  # după un cadru lent nu recuperează derulând misiunea pe repede înainte
+                        wall0 -= lag
 
         # --- jurnal
         with open(out, "w", newline="") as f:

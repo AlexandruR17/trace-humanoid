@@ -23,6 +23,7 @@ Taste (în fereastra Isaac):
 from __future__ import annotations
 
 import math
+import time
 
 import numpy as np
 import trimesh
@@ -113,6 +114,28 @@ class MissionViewer:
         self._sub = self._input.subscribe_to_keyboard_events(self._keyboard, self._on_key)
         self._carb = carb
         print(HELP)
+
+    def wait_loaded(self, timeout: float = 300.0):
+        """Desenează cadre fără să miște fizica până se încarcă materialele, ca misiunea să nu pornească blocată."""
+        import omni.usd  # noqa: PLC0415
+
+        sim, ctx = self.env.sim, omni.usd.get_context()
+        draw = getattr(sim, "step_visualization", None) or sim.render
+        print("[TRACE] încarc materialele; la prima rulare poate dura câteva minute, fereastra pare blocată...")
+        t0 = t_print = time.time()
+        idle = 0
+        while idle < 10 and sim.is_running():
+            c0 = time.time()
+            draw()
+            busy = ctx.get_stage_loading_status()[2] > 0 or time.time() - c0 > 1.0  # cadru lent = încă se compilează
+            idle = 0 if busy else idle + 1
+            if time.time() - t_print > 10.0:
+                t_print = time.time()
+                print(f"[TRACE]   încă se încarcă ({t_print - t0:.0f} s)")
+            if time.time() - t0 > timeout:
+                print("[TRACE] încărcarea durează prea mult; pornesc oricum misiunea")
+                return
+        print(f"[TRACE] scena e încărcată ({time.time() - t0:.0f} s)")
 
     def _simple_site(self, stage, meshes_world, floor_size, cut_y, cut_z):
         """Copiile vizuale simple ale blocului: întreg și în secțiune, într-o singură culoare."""

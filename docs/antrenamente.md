@@ -873,6 +873,18 @@ Limite: pe moloz des se răstoarnă; redresarea cu politica Crawl nu e inclusă 
 rezultat. După M10 și M11 rămâne așa, fără o corecție antrenată
 peste ciclu; Crawl v8 (A14) nu se mai antrenează.
 
+### M12. Primele rulări cu decorul realist
+
+Decorul e doar vizual; fizica și scanerele folosesc aceleași piese simple ca înainte.
+
+- **Rularea 1**: oprire la pornirea fizicii (`Used null prim`), cel mai probabil din cauza copacilor cu `PointInstancer`.
+  Corecție: copaci din mesh-uri simple, iar decorul se adaugă după pornirea fizicii.
+- **Rularea 2** (31.12.2026): fizica pornește și decorul se construiește, dar logul se oprește la `t=0.00`, după circa
+  2 minute de încărcat materiale. Texturile oamenilor nu se găsesc: Isaac Lab rescrie căile din modelul descărcat în căi
+  locale absolute, iar codul le lipea după adresa serverului. Corecție: căile absolute rămân neschimbate, texturile
+  materialelor proprii se descarcă o singură dată pe disc, iar misiunea pornește abia după ce s-au încărcat materialele.
+- **Rularea 3**: urmează.
+
 ## Politicile finale folosite în proiect
 
 Toate sunt în `C:\dev\IsaacLab\logs\rsl_rl\`. Copia de siguranță e în `Documents\TRACE_backup\rsl_rl` (361 de fișiere, 1.67 GB, 4.12.2026).

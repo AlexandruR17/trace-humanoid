@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 from collections import defaultdict
+from pathlib import PureWindowsPath
 
 import numpy as np
 import trimesh
@@ -329,7 +330,23 @@ def box_uv(tri: np.ndarray, tile: float) -> np.ndarray:
     return (uv / tile).reshape(-1, 2)
 
 
-def make_material(stage, path: str, spec: dict, root: str, preview: bool = False):
+def texture_path(root: str, rel: str, local=None) -> str:
+    """Calea unei texturi. O cale deja absolută (Isaac Lab le rescrie așa în modelele descărcate) rămâne neschimbată;
+    una relativă la `root` e adusă pe disc cu `local`, iar dacă nu se poate rămâne adresa de pe server."""
+    rel = rel.replace("\\", "/")
+    if "://" in rel or PureWindowsPath(rel).is_absolute() or rel.startswith("/"):
+        return rel
+    url = f"{root}/{rel}"
+    if local is None:
+        return url
+    try:
+        return str(local(url)).replace("\\", "/")
+    except Exception as e:  # noqa: BLE001
+        print(f"[TRACE] textura {rel} nu s-a putut descărca ({type(e).__name__}); încerc direct de pe server")
+        return url
+
+
+def make_material(stage, path: str, spec: dict, root: str, preview: bool = False, local=None):
     """Material OmniPBR. `spec`: tex + tint sau color, rough, metal. `preview` adaugă și varianta UsdPreviewSurface."""
     from pxr import Gf, Sdf, UsdShade  # noqa: PLC0415
 
@@ -342,7 +359,7 @@ def make_material(stage, path: str, spec: dict, root: str, preview: bool = False
 
     def asset(name, rel, space):
         inp = sh.CreateInput(name, T.Asset)
-        inp.Set(Sdf.AssetPath(f"{root}/{rel}"))
+        inp.Set(Sdf.AssetPath(texture_path(root, rel, local)))
         inp.GetAttr().SetColorSpace(space)
 
     if tex:
@@ -372,7 +389,7 @@ def make_material(stage, path: str, spec: dict, root: str, preview: bool = False
             rd.CreateInput("varname", T.String).Set("st")
             tx = UsdShade.Shader.Define(stage, f"{path}/Tex")
             tx.CreateIdAttr("UsdUVTexture")
-            tx.CreateInput("file", T.Asset).Set(Sdf.AssetPath(f"{root}/{tex['base']}"))
+            tx.CreateInput("file", T.Asset).Set(Sdf.AssetPath(texture_path(root, tex['base'], local)))
             tx.CreateInput("wrapS", T.Token).Set("repeat")
             tx.CreateInput("wrapT", T.Token).Set("repeat")
             tx.CreateInput("scale", T.Float4).Set(Gf.Vec4f(*spec.get("tint", (1, 1, 1)), 1))
@@ -439,12 +456,17 @@ def spawn_person(stage, path: str, root: str, usd: str, pose: dict, rot, xy, loc
     """`local`: funcție care aduce fișierul pe disc (Isaac Lab: retrieve_file_path)."""
     src = f"{root}/{usd}"
     folder = os.path.dirname(usd)
+
+    def full(tex):  # relativ la dosarul modelului, dacă nu e deja o cale absolută
+        return tex if texture_path("", tex) == tex.replace("\\", "/") else f"{folder}/{tex}"
+
     for m in people.place(people.posed_person(local(src) if local else src, pose), rot, xy):
         tint = np.array(m["tint"])
         if dusty:  # praf de moloz pe haine și pe piele
             tint = 0.72 * tint + 0.28 * np.array([0.75, 0.71, 0.65])
         mat = make_material(stage, f"{path}/Looks/{m['name']}", {
-            "tex": {k: f"{folder}/{v}" for k, v in m["tex"].items()}, "tint": tuple(float(t) for t in tint)}, root, preview)
+            "tex": {k: full(v) for k, v in m["tex"].items()}, "tint": tuple(float(t) for t in tint)},
+                            root, preview, local)
         write_mesh(stage, f"{path}/{m['name']}", m["points"], m["counts"], m["indices"], m["st"], mat, smooth=True)
 
 
@@ -462,7 +484,7 @@ def spawn_site(stage, prim_path: str, cfg, root: str | None = None, local=None, 
     mats = {}
     for (name, full_only), mesh in dressed_site(cfg).items():
         if name not in mats:
-            mats[name] = make_material(stage, f"{prim_path}/Looks/{name}", MATERIALS[name], root, preview)
+            mats[name] = make_material(stage, f"{prim_path}/Looks/{name}", MATERIALS[name], root, preview, local)
         sub = "doar_intreg" if full_only else "mereu"
         write_trimesh(stage, f"{prim_path}/{sub}/{name}", mesh, mats[name], MATERIALS[name].get("tile", 1.0))
     for i, (usd, scale, rpy, x, y) in enumerate(FURNITURE):
