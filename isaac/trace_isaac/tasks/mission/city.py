@@ -62,6 +62,7 @@ class _Parts:
 
     def __init__(self):
         self.groups: dict[str, tuple[tuple, list]] = {}
+        self.trees: list[tuple[float, float, float]] = []  # x, y, înălțime
 
     def add(self, group: str, color, mesh: trimesh.Trimesh):
         self.groups.setdefault(group, (tuple(color), []))[1].append(mesh)
@@ -100,7 +101,9 @@ def _block(p: _Parts, name: str, x0, y0, length, depth, floors, facade, rng, yaw
                         local["parapet"].append(_box((2.8, 0.1, 1.0), (xm, y_face + sgn * 1.15, zf + 0.6)))
                         local["fereastra"].append(_box((1.4, 0.08, 2.1), (xm, y_face + sgn * 0.04, zf + 1.15)))
                 else:
-                    local["fereastra"].append(_box((1.4, 0.08, 1.4), (xm, y_face + sgn * 0.04, zf + 1.5)))
+                    local["tamplarie"].append(_box((1.56, 0.06, 1.56), (xm, y_face + sgn * 0.03, zf + 1.5)))
+                    for s in (-1, 1):  # două canaturi
+                        local["fereastra"].append(_box((0.66, 0.08, 1.4), (xm + s * 0.36, y_face + sgn * 0.04, zf + 1.5)))
                 if rng.random() < 0.12:  # aparat de aer condiționat
                     local["ac"].append(_box((0.8, 0.3, 0.55), (xm + 1.0, y_face + sgn * 0.2, zf + 2.1)))
     # scări de bloc: intrare + copertină pe spate, cameră a liftului pe acoperiș
@@ -136,12 +139,30 @@ def _block(p: _Parts, name: str, x0, y0, length, depth, floors, facade, rng, yaw
         p.add(f"{name}_{grp}", color, mesh)
 
 
+def _prism(profile, w0, w1=None) -> trimesh.Trimesh:
+    """Profil lateral convex (x, z) întins pe lățime: jumătate din lățime `w0` jos și `w1` sus."""
+    pts = np.array(profile, float)
+    z0, z1 = pts[:, 1].min(), pts[:, 1].max()
+    w = w0 + ((w1 if w1 is not None else w0) - w0) * (pts[:, 1] - z0) / (z1 - z0)
+    return trimesh.Trimesh(np.vstack([np.c_[pts[:, 0], s * w, pts[:, 1]] for s in (-1, 1)])).convex_hull
+
+
 def _car(p: _Parts, x, y, yaw, color, rng, idx):
     tf = trimesh.transformations.euler_matrix(0.0, 0.0, yaw)
     tf[:3, 3] = (x, y, 0.0)
-    body = trimesh.util.concatenate([_box((4.2, 1.75, 0.75), (0, 0, 0.65)), _box((2.3, 1.6, 0.6), (-0.2, 0, 1.3))])
-    body.apply_transform(tf)
-    p.add(f"masina_{idx}", color, body)
+
+    def add(group, col, *meshes):
+        m = trimesh.util.concatenate(meshes)
+        m.apply_transform(tf)
+        p.add(group, col, m)
+
+    add(f"masina_{idx}", color,
+        _prism([(-2.05, 0.30), (2.08, 0.30), (2.15, 0.55), (2.02, 0.74), (0.95, 0.92), (-2.0, 0.92), (-2.12, 0.6)], 0.86, 0.80),
+        _prism([(-1.35, 1.36), (0.05, 1.36), (-0.1, 1.42), (-1.2, 1.42)], 0.60, 0.56))  # caroserie, plafon
+    add("geam_auto", C["fereastra"], _prism([(-1.85, 0.91), (1.0, 0.91), (0.08, 1.37), (-1.36, 1.37)], 0.78, 0.60))
+    add("faruri", (0.95, 0.95, 0.90), _box((0.08, 0.35, 0.13), (2.08, 0.58, 0.64)), _box((0.08, 0.35, 0.13), (2.08, -0.58, 0.64)))
+    add("stopuri", (0.55, 0.03, 0.03), _box((0.08, 0.3, 0.14), (-2.06, 0.6, 0.72)), _box((0.08, 0.3, 0.14), (-2.06, -0.6, 0.72)))
+    add("plastic_negru", C["roata"], _box((4.26, 1.6, 0.14), (0.0, 0, 0.30)))
     for dx in (-1.35, 1.35):
         for dy in (-0.8, 0.8):
             w = trimesh.creation.cylinder(radius=0.32, height=0.22, sections=12)
@@ -151,19 +172,75 @@ def _car(p: _Parts, x, y, yaw, color, rng, idx):
             p.add("roti", C["roata"], w)
 
 
+def _wheels(p: _Parts, x, y, xs, half, r):
+    for dx in xs:
+        for dy in (-half, half):
+            w = trimesh.creation.cylinder(radius=r, height=0.3, sections=20)
+            w.apply_transform(trimesh.transformations.euler_matrix(np.pi / 2, 0, 0))
+            w.apply_translation((x + dx, y + dy, r))
+            p.add("roti", C["roata"], w)
+
+
+def _fire_engine(p: _Parts, x, y):
+    red, white, metal = (0.62, 0.03, 0.03), (0.92, 0.92, 0.90), (0.62, 0.64, 0.66)
+
+    def b(group, col, size, c):
+        p.add(group, col, _box(size, (x + c[0], y + c[1], c[2])))
+
+    b("autospeciala", red, (5.7, 2.4, 2.1), (-1.35, 0, 1.75))
+    cab = _prism([(1.55, 0.6), (4.2, 0.6), (4.25, 1.5), (3.95, 2.75), (1.55, 2.75)], 1.2, 1.12)
+    cab.apply_translation((x, y, 0))
+    p.add("autospeciala", red, cab)
+    b("autospeciala_banda", white, (5.74, 2.44, 0.28), (-1.35, 0, 1.15))
+    for s in (-1, 1):  # rulouri, geamuri, girofaruri, scara de pe acoperiș
+        for k in range(3):
+            b("rulouri", metal, (1.45, 0.06, 1.15), (-3.2 + 1.8 * k, s * 1.2, 2.05))
+        b("geam_auto", C["fereastra"], (0.95, 0.06, 0.75), (2.15, s * 1.15, 2.15))
+        b("geam_auto", C["fereastra"], (0.75, 0.06, 0.75), (3.3, s * 1.15, 2.15))
+        b("girofar", (0.05, 0.15, 0.95), (0.35, 0.55, 0.2), (3.4, s * 0.7, 2.87))
+        b("rulouri", metal, (6.2, 0.07, 0.12), (-0.6, s * 0.3, 3.05))
+    for k in range(16):
+        b("rulouri", metal, (0.05, 0.6, 0.05), (-3.5 + 0.39 * k, 0, 3.05))
+    b("geam_auto", C["fereastra"], (0.06, 2.0, 0.85), (4.13, 0, 2.05))
+    b("plastic_negru", C["roata"], (0.25, 2.4, 0.4), (4.25, 0, 0.7))
+    b("plastic_negru", C["roata"], (7.9, 2.0, 0.35), (-0.1, 0, 0.62))
+    _wheels(p, x, y, (-2.6, 2.9), 1.05, 0.5)
+
+
+def _ambulance(p: _Parts, x, y):
+    yellow, orange = (0.93, 0.90, 0.80), (0.90, 0.25, 0.04)
+    body = _prism([(-2.8, 0.45), (1.6, 0.45), (1.6, 2.65), (-2.8, 2.65)], 1.02, 0.96)
+    nose = _prism([(1.55, 0.45), (2.95, 0.45), (3.0, 1.0), (2.75, 1.3), (1.9, 2.4), (1.55, 2.5)], 1.0, 0.9)
+    for m in (body, nose):
+        m.apply_translation((x, y, 0))
+        p.add("ambulanta", yellow, m)
+    for s in (-1, 1):
+        p.add("ambulanta_banda", orange, _box((4.4, 0.04, 0.32), (x - 0.6, y + s * 1.02, 1.15)))
+        p.add("geam_auto", C["fereastra"], _box((0.85, 0.05, 0.6), (x + 1.55, y + s * 0.99, 1.85)))
+        p.add("ambulanta_banda", orange, _box((0.7, 0.05, 0.2), (x - 1.2, y + s * 1.0, 1.95)))  # crucea
+        p.add("ambulanta_banda", orange, _box((0.2, 0.05, 0.7), (x - 1.2, y + s * 1.0, 1.95)))
+        p.add("girofar", (0.05, 0.15, 0.95), _box((0.3, 0.5, 0.16), (x + 1.3, y + s * 0.6, 2.72)))
+    glass = _prism([(1.95, 2.36), (2.0, 2.4), (2.8, 1.34), (2.74, 1.30)], 0.85, 0.80)
+    glass.apply_translation((x, y, 0))
+    p.add("geam_auto", C["fereastra"], glass)
+    p.add("plastic_negru", C["roata"], _box((5.7, 1.8, 0.3), (x + 0.1, y, 0.45)))
+    _wheels(p, x, y, (-1.8, 2.1), 0.85, 0.36)
+
+
 def _tree(p: _Parts, x, y, rng):
     h = rng.uniform(2.5, 4.0)
     t = trimesh.creation.cylinder(radius=0.15, height=h, sections=8)
     t.apply_translation((x, y, h / 2))
-    p.add("trunchiuri", C["trunchi"], t)
+    p.add("copac_trunchi", C["trunchi"], t)
     r = rng.uniform(1.6, 2.6)
     c = trimesh.creation.icosphere(subdivisions=1, radius=r)
     c.apply_scale((1.0, 1.0, rng.uniform(1.0, 1.4)))
     c.apply_translation((x, y, h + r * 0.8))
-    p.add("coroane1" if rng.random() < 0.5 else "coroane2", C["coroana1"] if rng.random() < 0.5 else C["coroana2"], c)
+    p.trees.append((float(x), float(y), h + 2.3 * r))
+    p.add("copac_coroana1" if rng.random() < 0.5 else "copac_coroana2", C["coroana1"] if rng.random() < 0.5 else C["coroana2"], c)
 
 
-def city_parts(cfg: BucharestDistrictCfg) -> dict[str, tuple[tuple, trimesh.Trimesh]]:
+def _city(cfg: BucharestDistrictCfg) -> _Parts:
     rng = np.random.default_rng(cfg.seed)
     p = _Parts()
     # --- sol: iarbă, bulevard (2 × 2 benzi), stradă laterală, trotuare, parcare
@@ -195,12 +272,8 @@ def city_parts(cfg: BucharestDistrictCfg) -> dict[str, tuple[tuple, trimesh.Trim
         if rng.random() < 0.55:
             _car(p, -31.2, y, np.pi / 2, CAR_COLORS[rng.integers(len(CAR_COLORS))], rng, k)
             k += 1
-    fire = trimesh.util.concatenate([_box((8.5, 2.5, 2.6), (0, 0, 1.6)), _box((2.2, 2.5, 1.0), (3.2, 0, 3.4))])
-    fire.apply_translation((-12.0, -20.0, 0.0))
-    p.add("autospeciala", (0.72, 0.06, 0.05), fire)
-    amb = _box((5.8, 2.1, 2.5), (6.0, -20.0, 1.55))
-    p.add("ambulanta", (0.95, 0.93, 0.85), amb)
-    p.add("ambulanta_banda", (0.95, 0.75, 0.10), _box((5.85, 2.15, 0.3), (6.0, -20.0, 1.2)))
+    _fire_engine(p, -12.0, -20.0)
+    _ambulance(p, 6.0, -20.0)
     # --- copaci (aliniament pe bulevard, în curți) și stâlpi de iluminat
     for x in np.arange(-110.0, 110.0, 12.0):
         if not -24 < x < 24:
@@ -211,17 +284,74 @@ def city_parts(cfg: BucharestDistrictCfg) -> dict[str, tuple[tuple, trimesh.Trim
     for x in np.arange(-100.0, 100.0, 25.0):
         p.add("stalpi", C["stalp"], _box((0.18, 0.18, 8.0), (x, -16.0, 4.0)))
         p.add("stalpi", C["stalp"], _box((0.12, 2.0, 0.12), (x, -17.0, 8.0)))
-    return {name: (color, trimesh.util.concatenate(meshes)) for name, (color, meshes) in p.groups.items()}
+    return p
 
 
-def spawn_city(prim_path: str, cfg: BucharestDistrictCfg, translation=None, orientation=None, **kwargs):
-    """Scrie cartierul în scena USD: câte un `UsdGeom.Mesh` colorat pentru fiecare grup."""
+def city_parts(cfg: BucharestDistrictCfg) -> dict[str, tuple[tuple, trimesh.Trimesh]]:
+    return {name: (color, trimesh.util.concatenate(meshes)) for name, (color, meshes) in _city(cfg).groups.items()}
+
+
+# aspectul fiecărui grup: materialul din visuals.MATERIALS, sau (rugozitate, metalic) cu culoarea lui
+_TEXTURED = {"fatada": "tencuiala", "parapet": "tencuiala", "beton": "beton", "acoperis": "beton_inchis", "asfalt": "asfalt",
+             "trotuar": "beton_inchis", "iarba": "iarba"}
+_GLOSS = {"fereastra": (0.08, 0.0), "geam_balcon": (0.12, 0.0), "geam_auto": (0.06, 0.0), "masina": (0.22, 0.35),
+          "autospeciala": (0.25, 0.1), "ambulanta": (0.3, 0.0), "rulouri": (0.35, 0.8), "stalp": (0.4, 0.6),
+          "faruri": (0.1, 0.2), "stopuri": (0.2, 0.0), "girofar": (0.15, 0.0), "roti": (0.85, 0.0)}
+
+
+def _spec(name: str, color) -> dict:
+    from .visuals import MATERIALS  # noqa: PLC0415
+
+    for key, mat in _TEXTURED.items():
+        if name.endswith(key):
+            spec = dict(MATERIALS[mat])
+            return {**spec, "tint": tuple(color), "tile": 2.5} if mat == "tencuiala" else spec
+    for key, (rough, metal) in _GLOSS.items():
+        if name.startswith(key) or name.endswith(key):
+            return {"color": color, "rough": rough, "metal": metal}
+    return {"color": color, "rough": 0.7}
+
+
+def _spawn_realistic(stage, prim_path: str, cfg, root: str, preview: bool):
+    from pxr import Gf, UsdGeom  # noqa: PLC0415
+
+    from . import visuals  # noqa: PLC0415
+
+    parts = _city(cfg)
+    for name, (color, meshes) in parts.groups.items():
+        if name.startswith("copac_"):
+            continue
+        spec = _spec(name, color)
+        mat = visuals.make_material(stage, f"{prim_path}/Looks/{name}", spec, root, preview)
+        visuals.write_trimesh(stage, f"{prim_path}/{name}", trimesh.util.concatenate(meshes), mat, spec.get("tile", 1.0))
+    rng = np.random.default_rng(cfg.seed)
+    for i, (x, y, h) in enumerate(parts.trees):  # copaci NVIDIA (în cm), instanțiați: geometria stă o singură dată în memorie
+        kind, h0 = (("Scarlet_Oak", 12.4), ("Red_Ash", 8.4))[int(rng.integers(2))]
+        xf = UsdGeom.Xform.Define(stage, f"{prim_path}/copac_{i}")
+        op = UsdGeom.XformCommonAPI(xf)
+        op.SetTranslate(Gf.Vec3d(x, y, 0.0))
+        op.SetRotate(Gf.Vec3f(0.0, 0.0, float(rng.uniform(0, 360))))
+        op.SetScale(Gf.Vec3f(*[0.01 * h / h0] * 3))
+        prim = stage.DefinePrim(f"{prim_path}/copac_{i}/model")
+        prim.GetReferences().AddReference(f"{root}/{visuals.TREES}/{kind}.usd")
+        prim.SetInstanceable(True)
+
+
+def spawn_city(prim_path: str, cfg: BucharestDistrictCfg, translation=None, orientation=None, stage=None, root=None,
+               preview=False, **kwargs):
+    """Scrie cartierul în scena USD: câte un `UsdGeom.Mesh` pentru fiecare grup, cu texturi (`cfg.realistic`) sau colorat."""
     from pxr import Gf, UsdGeom, Vt  # noqa: PLC0415
 
-    from isaaclab.sim.utils.stage import get_current_stage  # noqa: PLC0415
+    if stage is None:
+        from isaaclab.sim.utils.stage import get_current_stage  # noqa: PLC0415
 
-    stage = get_current_stage()
-    root = UsdGeom.Xform.Define(stage, prim_path)
+        stage = get_current_stage()
+    prim = UsdGeom.Xform.Define(stage, prim_path)
+    if cfg.realistic:
+        from .visuals import assets_root  # noqa: PLC0415
+
+        _spawn_realistic(stage, prim_path, cfg, root or assets_root(), preview)
+        return prim.GetPrim()
     for name, (color, mesh) in city_parts(cfg).items():
         geom = UsdGeom.Mesh.Define(stage, f"{prim_path}/{name}")
         geom.CreatePointsAttr(Vt.Vec3fArray.FromNumpy(np.asarray(mesh.vertices, dtype=np.float32)))
@@ -229,10 +359,12 @@ def spawn_city(prim_path: str, cfg: BucharestDistrictCfg, translation=None, orie
         geom.CreateFaceVertexIndicesAttr(Vt.IntArray(np.asarray(mesh.faces, dtype=np.int32).flatten().tolist()))
         geom.CreateSubdivisionSchemeAttr("none")
         geom.CreateDisplayColorAttr([Gf.Vec3f(*color)])
-    return root.GetPrim()
+    return prim.GetPrim()
 
 
 @configclass
 class BucharestDistrictCfg(SpawnerCfg):
     func: object = spawn_city
     seed: int = 1977
+    realistic: bool = True
+    """Texturi și copaci NVIDIA; False = culori simple (mai ușor pentru placa video)."""

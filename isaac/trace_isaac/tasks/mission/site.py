@@ -28,10 +28,24 @@ def box(size, center, rpy=(0.0, 0.0, 0.0)) -> trimesh.Trimesh:
     return trimesh.creation.box(size, tf)
 
 
+class _Parts(list):
+    kind = "placa"
+
+    def append(self, mesh):
+        super().append((self.kind, mesh))
+
+
 def site_meshes(cfg: CollapsedBlockSiteCfg) -> list[trimesh.Trimesh]:
     """Geometria blocului prăbușit în coordonate de lume (fără podea)."""
+    return [mesh for _, mesh in site_parts(cfg)]
+
+
+def site_parts(cfg: CollapsedBlockSiteCfg) -> list[tuple[str, trimesh.Trimesh]]:
+    """Aceleași piese, fiecare cu felul ei: placa, zid, perete, mobilier, umplutura, strivit, moloz, sfaramatura.
+
+    Felul îl folosește doar aspectul (`visuals.py`); pentru fizică și senzori contează doar mesh-urile."""
     rng = np.random.default_rng(cfg.seed)
-    m: list[trimesh.Trimesh] = []
+    m = _Parts()
     (fx0, fx1), (fy0, fy1) = cfg.footprint_x, cfg.footprint_y
     cw = cfg.corridor_half_width
     T = 0.3  # grosimea plăcilor
@@ -41,6 +55,7 @@ def site_meshes(cfg: CollapsedBlockSiteCfg) -> list[trimesh.Trimesh]:
 
     def rubble_wall(x0, x1, y_in, y_out, height):
         """Perete din bucăți de zidărie între y_in (spre coridor) și y_out, până la `height`."""
+        m.kind = "zid"
         x = x0
         while x < x1:
             w = rng.uniform(0.6, 1.3)
@@ -48,6 +63,7 @@ def site_meshes(cfg: CollapsedBlockSiteCfg) -> list[trimesh.Trimesh]:
             yc = (y_in + y_out) / 2 + rng.uniform(-0.05, 0.05)
             m.append(box((w, d, height), (x + w / 2, yc, height / 2), (0, 0, rng.uniform(-0.05, 0.05))))
             x += w * rng.uniform(0.8, 0.95)
+        m.kind = "placa"
 
     # --- golurile de pe traseu
     bx = cfg.crouch_x
@@ -61,13 +77,16 @@ def site_meshes(cfg: CollapsedBlockSiteCfg) -> list[trimesh.Trimesh]:
     # camera de la parter (pereți întregi, tavan la 2.3 m)
     rx = cfg.room_x
     slab(rx[0], fx1, fy0, fy1, cfg.room_height)
+    m.kind = "perete"
     for y in (cfg.room_half_width + 0.125, -cfg.room_half_width - 0.125):
         m.append(box((rx[1] - rx[0], 0.25, cfg.room_height), ((rx[0] + rx[1]) / 2, y, cfg.room_height / 2)))
     m.append(box((0.25, 2 * cfg.room_half_width + 0.5, cfg.room_height), (rx[1] + 0.125, 0.0, cfg.room_height / 2)))
+    m.kind = "mobilier"
     # mobilier răsturnat în cameră (lângă pereți, nu pe traseu)
     for x, y, s in ((1.0, -1.9, (1.6, 0.6, 0.8)), (6.3, 1.8, (1.0, 0.8, 1.1)), (2.8, 2.0, (0.6, 0.6, 0.45))):
         m.append(box(s, (x, y, s[2] / 2), (0.0, 0.0, rng.uniform(-0.4, 0.4))))
 
+    m.kind = "umplutura"
     # --- umplutură (pereți striviți) între plafonul golurilor și etajele căzute
     for x0, x1, z0 in ((bx[0], bx[1], cfg.crouch_clearance + T), (cx[0], cx[1], cfg.crawl_clearance + T)):
         x = x0
@@ -84,7 +103,9 @@ def site_meshes(cfg: CollapsedBlockSiteCfg) -> list[trimesh.Trimesh]:
             dx0, dx1 = rng.uniform(-0.6, 0.4), rng.uniform(-0.8, 0.5)
             dy = rng.uniform(-0.4, 0.4)
             rpy = (rng.uniform(-0.05, 0.05), rng.uniform(-0.06, 0.06), rng.uniform(-0.03, 0.03))
+            m.kind = "placa"
             slab(x0 + dx0, x1 + dx1, fy0 + dy, fy1 + dy, z, rpy)
+            m.kind = "strivit"
             # pereți striviți între plăci
             for _ in range(5):
                 h = rng.uniform(0.25, 0.6)
@@ -92,12 +113,14 @@ def site_meshes(cfg: CollapsedBlockSiteCfg) -> list[trimesh.Trimesh]:
                              (rng.uniform(x0 + 1, x1 - 1), rng.uniform(fy0 + 0.5, fy1 - 0.5), z + T + h / 2),
                              (0.0, 0.0, rng.uniform(0, np.pi))))
             z += T + rng.uniform(0.35, 0.7)
+    m.kind = "placa"
     # plăci rupte care atârnă pe fața dinspre curte (în afara coridorului)
     for y0, y1 in ((cw + 1.2, fy1), (fy0, -cw - 1.2)):
         L = 4.0
         ang = np.arctan2(3.6, L)
         m.append(box((np.hypot(L, 3.6), y1 - y0, T), (fx0 - L / 2 + 0.3, (y0 + y1) / 2, 1.8 + 0.1), (0.0, ang, 0.0)))
 
+    m.kind = "moloz"
     # --- moloz: grămezi pe marginea amprentei (nu pe intrarea coridorului) și moloz mărunt în curte
     for _ in range(cfg.num_rubble):
         side = rng.integers(0, 3)
@@ -112,6 +135,7 @@ def site_meshes(cfg: CollapsedBlockSiteCfg) -> list[trimesh.Trimesh]:
             y = rng.uniform(fy0, fy1)
         e = (rng.uniform(0.3, 1.4), rng.uniform(0.3, 1.2), rng.uniform(0.2, 1.0))
         m.append(box(e, (x, y, e[2] / 2 * 0.8), (rng.uniform(-0.3, 0.3), rng.uniform(-0.3, 0.3), rng.uniform(0, np.pi))))
+    m.kind = "sfaramatura"
     n = 0
     while n < cfg.num_small_debris:
         x, y = rng.uniform(cfg.start_x - 3, cfg.room_x[1] - 0.3), rng.uniform(-6.0, 6.0)

@@ -13,7 +13,8 @@ Cele patru moduri de deplasare (se aleg după spațiul liber de deasupra și din
 
 Rulare (din C:\\dev\\IsaacLab):
     uv run --extra isaacsim python C:\\dev\\trace-humanoid\\isaac\\scripts\\trace_mission.py --viz kit physics=isaacsim_physx
-  opțiuni: --scene coridor (scena simplă de test), --free_camera (cameră liberă)
+  opțiuni: --scene coridor (scena simplă de test), --free_camera (cameră liberă),
+           --decor simplu (fără texturi și modele NVIDIA, mai ușor pentru placa video)
 
 La final, traseul (timp, mod, poziție, spațiu liber, comenzi) e salvat în logs/trace_mission/<data_ora>.csv.
 """
@@ -35,6 +36,10 @@ parser.add_argument("--no_real_time", action="store_true", help="nu încetini si
 parser.add_argument(
     "--scene", choices=["cartier", "coridor"], default="cartier",
     help="cartier = blocul prăbușit într-un cartier din București; coridor = scena simplă de test",
+)
+parser.add_argument(
+    "--decor", choices=["realist", "simplu"], default="realist",
+    help="realist = texturi, moloz, mobilă și oameni (modele NVIDIA); simplu = piese colorate, mai ușor pentru placa video",
 )
 parser.add_argument(
     "--free_camera", action="store_true", help="pornește cu camera liberă (tasta C comută oricând urmărirea)"
@@ -153,6 +158,12 @@ def main():
 
     eye, lookat = env_cfg.free_camera
     env_cfg.viewer = ViewerCfg(eye=eye, lookat=lookat, origin_type="world")
+    site_cfg = None  # decorul realist există doar pentru cartier
+    if args_cli.scene == "cartier":
+        from trace_isaac.tasks.mission.mission_env_cfg import SITE
+
+        env_cfg.scene.city.spawn.realistic = args_cli.decor == "realist"
+        site_cfg = SITE if args_cli.decor == "realist" else None
     with launch_simulation(env_cfg, args_cli):
         env = instantiate(env_cfg)
         dev = env.device
@@ -176,7 +187,8 @@ def main():
             raise RuntimeError("Ordinea articulațiilor din acțiune diferă de cea a robotului.")
 
         obs, _ = env.reset()
-        viewer = MissionViewer(env, *scene_meshes(args_cli.scene), follow=not args_cli.free_camera)
+        viewer = MissionViewer(env, *scene_meshes(args_cli.scene), follow=not args_cli.free_camera,
+                               site_cfg=site_cfg)
         for name, pol in policies.items():  # verificare de dimensiuni înainte de start
             try:
                 with torch.inference_mode():

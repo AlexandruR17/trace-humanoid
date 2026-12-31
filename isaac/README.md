@@ -128,6 +128,11 @@ Cartierul e doar decor, fără coliziuni.
 
 Victima e la 21.5 m de start, în cameră.
 
+**Aspectul realist** (`visuals.py`, `people.py`) e doar vizual: plăci rupte cu armătură, ziduri sparte, moloz, mobilă
+răsturnată, victima cu picioarele sub o placă, doi salvatori. Robotul și senzorii folosesc în continuare piesele simple
+din `site.py`, neschimbate. Modelele și texturile sunt ale NVIDIA și se descarcă de pe serverul lor la prima rulare (nu
+sunt în repo). `--decor simplu` revine la piesele colorate.
+
 Pentru teste rapide există și scena simplă `TRACE-G1-Mission-Corridor` (`building.py`), cu opțiunea `--scene coridor`.
 
 **Scriptul** `scripts/trace_mission.py` încarcă cele trei politici exportate și le comută după un automat de stări.

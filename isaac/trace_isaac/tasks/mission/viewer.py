@@ -48,7 +48,7 @@ def _write_mesh(stage, path: str, mesh: trimesh.Trimesh, color):
 
 class MissionViewer:
     def __init__(self, env, meshes_world: list[trimesh.Trimesh], floor_size: tuple[float, float],
-                 follow: bool = True, cut_y: float = -1.55, cut_z: float = 0.6):
+                 follow: bool = True, cut_y: float = -1.55, cut_z: float = 0.6, site_cfg=None):
         import carb  # noqa: PLC0415
         import omni.appwindow  # noqa: PLC0415
         from pxr import Gf, UsdGeom, UsdLux  # noqa: PLC0415
@@ -67,15 +67,23 @@ class MissionViewer:
         b = np.array([m.bounds.flatten() for m in meshes_world])
         self.boxes = b[b[:, 2] > 0.2]  # doar ce e deasupra solului (plăci, pereți)
 
-        # --- copiile vizuale ale blocului: întreg și în secțiune
-        floor = trimesh.creation.box((floor_size[0], floor_size[1], 0.02))
-        floor.apply_translation((0.0, 0.0, -0.01))
-        full = trimesh.util.concatenate([floor, *meshes_world])
-        cut = trimesh.util.concatenate(
-            [floor] + [m for m in meshes_world if m.bounds[1][1] > cut_y and m.bounds[0][2] < cut_z]
-        )
-        self.full_prim = _write_mesh(stage, "/World/TraceVisual/bloc_intreg", full, CONCRETE).GetPrim()
-        self.cut_prim = _write_mesh(stage, "/World/TraceVisual/bloc_sectiune", cut, CONCRETE).GetPrim()
+        # --- blocul cu aspect realist (`visuals.py`); dacă modelele NVIDIA nu se pot încărca, rămân piesele gri
+        self.full_prim = self.cut_prim = None
+        if site_cfg is not None:
+            from .visuals import spawn_site  # noqa: PLC0415
+
+            print("[TRACE] construiesc decorul realist (prima dată descarcă modelele și texturile NVIDIA)...")
+            try:
+                self.full_prim = spawn_site(stage, "/World/TraceDecor", site_cfg)
+            except Exception as e:  # noqa: BLE001  (decorul nu trebuie să oprească misiunea)
+                print(f"[TRACE] decorul realist nu s-a putut încărca ({type(e).__name__}: {e}); folosesc scena simplă")
+                stage.RemovePrim("/World/TraceDecor")
+            else:
+                for prim in stage.Traverse():  # capsula victimei rămâne doar pentru fizică
+                    if prim.GetName() == "Victim":
+                        UsdGeom.Imageable(prim).MakeInvisible()
+        if self.full_prim is None:
+            self._simple_site(stage, meshes_world, floor_size, cut_y, cut_z)
         # ascunde mesh-ul de teren original (rămâne pentru fizică și scanere)
         for prim in stage.Traverse():
             if str(prim.GetPath()).startswith("/World/ground") and prim.IsA(UsdGeom.Mesh):
@@ -96,10 +104,22 @@ class MissionViewer:
         self._carb = carb
         print(HELP)
 
+    def _simple_site(self, stage, meshes_world, floor_size, cut_y, cut_z):
+        """Copiile vizuale simple ale blocului: întreg și în secțiune, într-o singură culoare."""
+        floor = trimesh.creation.box((floor_size[0], floor_size[1], 0.02))
+        floor.apply_translation((0.0, 0.0, -0.01))
+        full = trimesh.util.concatenate([floor, *meshes_world])
+        cut = trimesh.util.concatenate(
+            [floor] + [m for m in meshes_world if m.bounds[1][1] > cut_y and m.bounds[0][2] < cut_z]
+        )
+        self.full_prim = _write_mesh(stage, "/World/TraceVisual/bloc_intreg", full, CONCRETE).GetPrim()
+        self.cut_prim = _write_mesh(stage, "/World/TraceVisual/bloc_sectiune", cut, CONCRETE).GetPrim()
+
     # ------------------------------------------------------------------------------------------
     def _apply_cut(self):
         UG = self._UsdGeom
-        (UG.Imageable(self.cut_prim).MakeVisible if self.cut else UG.Imageable(self.cut_prim).MakeInvisible)()
+        if self.cut_prim is not None:  # la decorul realist se ascund doar piesele de deasupra traseului
+            (UG.Imageable(self.cut_prim).MakeVisible if self.cut else UG.Imageable(self.cut_prim).MakeInvisible)()
         (UG.Imageable(self.full_prim).MakeInvisible if self.cut else UG.Imageable(self.full_prim).MakeVisible)()
 
     def _on_key(self, event, *args):
