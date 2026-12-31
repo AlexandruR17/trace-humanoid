@@ -9,7 +9,12 @@ Cele patru moduri de deplasare (se aleg după spațiul liber de deasupra și din
   RIDICARE    (StandUp; din patru labe: traiectorie calculată) după o cădere, dacă are loc să stea în picioare (≥ 1.45 m), sau când iese de sub
                            plăci (cer liber 2 s). Dacă a căzut sub o placă, se „ridică” în patru labe
                            (politica Crawl știe să se întoarcă de pe spate pe burtă și să se ridice pe palme).
-  GASIT                    la 1.3 m de victimă: se oprește.
+  GASIT                    căutarea s-a încheiat (în coridorul simplu: la 1.3 m de victimă): se oprește.
+
+În cartier robotul NU știe unde sunt victimele și nici câte sunt. După ce iese în camerele de la parter, ascultă, caută cu
+camera termică și își face harta din adâncime (`trace_isaac/tasks/mission/search.py`): se apropie de fiecare sursă caldă și
+decide dacă e om. La final scrie raportul în logs/trace_mission/<data_ora>_raport.json.
+În dreapta ferestrei se vede camera de pe cap și, sub ea, imaginea termică (`--fara_pov` le oprește).
 
 Rulare (din C:\\dev\\IsaacLab):
     uv run --extra isaacsim python C:\\dev\\trace-humanoid\\isaac\\scripts\\trace_mission.py --viz kit physics=isaacsim_physx
@@ -48,19 +53,23 @@ parser.add_argument(
     "--quad_below", type=float, default=1.0,
     help="spațiul liber [m] sub care robotul trece în patru labe (între acesta și 1.45 m merge ghemuit)",
 )
-parser.add_argument("--max_time", type=float, default=300.0, help="durata maximă a misiunii [s]")
+parser.add_argument("--max_time", type=float, default=540.0, help="durata maximă a misiunii [s]")
+parser.add_argument("--fara_pov", action="store_true", help="fără fereastra cu camera robotului (mai ușor pentru placa video)")
 add_launcher_args(parser)
 args_cli, hydra_overrides = parser.parse_known_args()
 
 import csv  # noqa: E402
+import json  # noqa: E402
 import math  # noqa: E402
 import os  # noqa: E402
+import sys  # noqa: E402
 import time  # noqa: E402
 from datetime import datetime  # noqa: E402
 
 import numpy as np  # noqa: E402
 import torch  # noqa: E402
 
+sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))  # pachetul `sar`
 import isaaclab.utils.math as math_utils  # noqa: E402
 from isaaclab_tasks.utils import parse_env_cfg  # noqa: E402
 
@@ -111,11 +120,18 @@ RISE_LATE = 1.5  # [s] s-a terminat traiectoria și tot nu e în picioare -> pol
 RISE_TIMEOUT = 5.0  # [s] dacă nu reușește să se ridice și tavanul e jos, revine în patru labe
 
 
-def clearance_ahead(viewer, x: float, y: float, direction: float) -> float:
-    """Cea mai joasă placă deasupra robotului și până la 1.6 m în față (trei linii: centru și ±0.3 m lateral)."""
+SEARCH_X = 0.9  # [m, în lume] de aici începe căutarea: robotul a trecut de placa joasă și e în prima cameră
+SENSE_DT = 0.5  # [s] între două cadre termice
+HEAD = (0.06, 0.0, 0.43)  # [m] camera, față de trunchi
+
+
+def clearance_ahead(viewer, x: float, y: float, direction: float, reach: float = 1.6) -> float:
+    """Cea mai joasă placă deasupra robotului și până la `reach` (1.6 m) în față (trei linii: centru și ±0.3 m lateral)."""
     c, sn = math.cos(direction), math.sin(direction)
     best = math.inf
     for d in (0.0, 0.4, 0.8, 1.2, 1.6):
+        if d > reach:
+            break
         for lat in (-0.3, 0.0, 0.3):
             best = min(best, viewer.ceiling_at(x + d * c - lat * sn, y + d * sn + lat * c))
     return best
@@ -164,6 +180,7 @@ def main():
         from trace_isaac.tasks.mission.mission_env_cfg import SITE
 
         site_cfg = SITE if args_cli.decor == "realist" else None
+    search = args_cli.scene == "cartier"  # căutare; în coridorul simplu ținta rămâne cunoscută
     with launch_simulation(env_cfg, args_cli):
         env = instantiate(env_cfg)
         dev = env.device
@@ -188,7 +205,8 @@ def main():
 
         obs, _ = env.reset()
         viewer = MissionViewer(env, *scene_meshes(args_cli.scene), follow=not args_cli.free_camera,
-                               site_cfg=site_cfg, city_cfg=env_cfg.scene.city.spawn if site_cfg else None)
+                               site_cfg=site_cfg, city_cfg=env_cfg.scene.city.spawn if site_cfg else None,
+                               pov=not args_cli.fara_pov, thermal=search)
         for name, pol in policies.items():  # verificare de dimensiuni înainte de start
             try:
                 with torch.inference_mode():
@@ -199,7 +217,9 @@ def main():
 
         if site_cfg is not None:
             robot_pos = robot.data.root_pos_w.torch[0].tolist()
-            viewer.update(tuple(robot_pos), robot.data.heading_w.torch[0].item())  # camera e deja la robot
+            yaw0 = robot.data.heading_w.torch[0].item()
+            head0 = (robot_pos[0] + 0.16 * math.cos(yaw0), robot_pos[1] + 0.16 * math.sin(yaw0), robot_pos[2] + 0.45)
+            viewer.update(tuple(robot_pos), yaw0, head0)  # camerele sunt deja la robot
             try:
                 viewer.wait_loaded()
             except Exception as e:  # noqa: BLE001  (așteptarea nu trebuie să oprească misiunea)
@@ -208,6 +228,14 @@ def main():
         origin = env.scene.env_origins[0]
         goal = origin + torch.tensor(env_cfg.victim_offset, device=dev)
         corridor_y = origin[1].item()
+        sensors = brain = None
+        if search:
+            from trace_isaac.tasks.mission.mission_env_cfg import SITE as SITE_CFG
+            from trace_isaac.tasks.mission.search import SearchBrain, SensorHead
+
+            sensors = SensorHead(SITE_CFG)
+            # singurul lucru știut dinainte: intrarea. Până la căutare merge pe axa ei, cu ținta în prima cameră
+            goal = torch.tensor([SEARCH_X + 1.3, corridor_y, 0.0], device=dev)
         dt = env.step_dt
 
         state, t, t_state, t_open, t_stand, t_fall = "MERS", 0.0, 0.0, 0.0, 0.0, 0.0
@@ -235,6 +263,22 @@ def main():
             gait.start(q_now.cpu().numpy().astype(np.float64), already_low=low)
             quad_mode, t_tip = "ciclu", 0.0
 
+        def tell(msg: str):
+            print(f"[TRACE] t={t:6.2f} s  CĂUTARE: {msg}")
+            events.append((t, state, msg))
+            if viewer.robot_view is not None:
+                viewer.robot_view.message(msg)
+
+        def aim(pos) -> tuple[float, float]:
+            """Punctul spre care merge: 2 m în față pe axa coridorului, apoi ținta; la căutare, drumul planificat."""
+            if brain is not None:
+                a = brain.aim((pos[0].item(), pos[1].item()))
+                return float(a[0]), float(a[1])
+            x = min(pos[0].item() + 2.0, goal[0].item())
+            return x, corridor_y if x < goal[0].item() else goal[1].item()
+
+        t_sense, t_turn, yaw_turn = -9.0, 0.0, 0.0
+
         def switch(new: str, why: str):
             nonlocal rising, state, t_state, t_open, t_stand, t_fall, t_bad, t_stop, t_stuck, t_low
             print(f"[TRACE] t={t:6.2f} s  {state} -> {new}  ({why})")
@@ -261,10 +305,10 @@ def main():
                 upright = (1.0 - g_z) / 2.0
                 # spațiul liber se calculează din geometria scenei, pe direcția spre țintă, nu din scannerul
                 # de pe trunchi: în patru labe trunchiul e culcat și scannerul nu mai privește în sus corect
-                tx0 = min(pos[0].item() + 2.0, goal[0].item())
-                ty0 = corridor_y if tx0 < goal[0].item() else goal[1].item()
+                tx0, ty0 = aim(pos)
+                reach = 1.6 if brain is None else math.hypot(tx0 - pos[0].item(), ty0 - pos[1].item())
                 path_dir = math.atan2(ty0 - pos[1].item(), tx0 - pos[0].item())
-                clear = clearance_ahead(viewer, pos[0].item(), pos[1].item(), path_dir) - ground_height(env)[0].item()
+                clear = clearance_ahead(viewer, pos[0].item(), pos[1].item(), path_dir, reach) - ground_height(env)[0].item()
                 dist = torch.linalg.norm((goal - pos)[:2]).item()
 
                 # direcția „înainte”: bazinul la mers, capul (axa trunchiului) la târâre
@@ -275,7 +319,20 @@ def main():
                     heading = math.atan2(up[1].item(), up[0].item())
                 else:
                     heading = robot.data.heading_w.torch[0].item()
-                viewer.update((pos[0].item(), pos[1].item(), pos[2].item()), heading)
+                head = robot.data.body_pos_w.torch[0, torso_id] + math_utils.quat_apply(
+                    robot.data.body_quat_w.torch[0, torso_id], torch.tensor(HEAD, device=dev)
+                )
+                head = (head[0].item() + 0.1 * math.cos(heading), head[1].item() + 0.1 * math.sin(heading),
+                        max(head[2].item(), 0.2))
+                viewer.update((pos[0].item(), pos[1].item(), pos[2].item()), heading, head)
+                pose = (pos[0].item(), pos[1].item(), heading)
+                if sensors is not None and t - t_sense >= SENSE_DT - 1e-6:
+                    t_sense = t
+                    frame = sensors.look(head, heading)
+                    if viewer.robot_view is not None:
+                        viewer.robot_view.show_thermal(frame["img"])
+                    if brain is not None and state == "MERS" and not brain.done:
+                        brain.see(frame, pose, t)
                 # pieptul (axa x a trunchiului) spre sol: ~1 în patru labe, ~0 în picioare sau șezând, <0 pe spate
                 chest = -math_utils.quat_apply(
                     robot.data.body_quat_w.torch[0, torso_id], torch.tensor([1.0, 0.0, 0.0], device=dev)
@@ -291,7 +348,21 @@ def main():
                           f"piept_jos={chest:5.2f} liber={min(clear, 9.99):4.2f} v={speed:4.2f} cmd=({vx:4.2f},{wz:5.2f})")
 
                 # --- tranziții
-                if state != "GASIT" and not rising and dist < GOAL_RADIUS:
+                if search and brain is None and state == "MERS" and pose[0] > SEARCH_X:
+                    brain = SearchBrain((0.2, SITE_CFG.room2_x[1] + 0.1),
+                                        (-SITE_CFG.room_half_width - 0.1, SITE_CFG.room_half_width + 0.1), tell)
+                    tell("am ajuns în camere; ascult")
+                if search and brain is not None and brain.done and state == "MERS":
+                    found = brain.report()
+                    switch("GASIT", f"{sum(r['tip'].startswith('victima') for r in found)} victime găsite")
+                    print("[TRACE] raport pentru salvatori (x, y în metri, față de centrul blocului):")
+                    for r in found:
+                        print(f"   {r['tip']:12s} ({r['x']:5.2f}, {r['y']:5.2f})  {r['temperatura']:4.1f} °C"
+                              + (f"  {'răspunde' if r['raspunde'] else 'nu răspunde'}" if r["tip"].startswith("victima") else ""))
+                    with open(out[:-4] + "_raport.json", "w", encoding="utf-8") as f:
+                        json.dump(found, f, ensure_ascii=False, indent=1)
+                    print(f"[TRACE] raport salvat în {out[:-4]}_raport.json; poți închide fereastra")
+                elif not search and state != "GASIT" and not rising and dist < GOAL_RADIUS:
                     switch("GASIT", f"victimă la {dist:.2f} m")
                 elif state in ("MERS", "GHEMUIT"):
                     t_fall = t_fall + dt if (h < FALL_HEIGHT or upright < 0.8) else 0.0
@@ -348,12 +419,18 @@ def main():
                         switch("PATRU_LABE", "nu are loc să se ridice")
 
                 # --- comenzi: țintă la 2 m în față pe axa coridorului, apoi victima
-                tx = min(pos[0].item() + 2.0, goal[0].item())
-                ty = corridor_y if tx < goal[0].item() else goal[1].item()
+                tx, ty = aim(pos)
                 err = wrap(math.atan2(ty - pos[1].item(), tx - pos[0].item()) - heading)
                 if state in ("MERS", "GHEMUIT"):
                     vx = (0.6 if state == "MERS" else 0.35) * max(0.0, math.cos(err))
                     wz = max(-0.8, min(0.8, 1.5 * err))
+                    if brain is not None and state == "MERS":
+                        vx, wz = brain.step(pose, t, lambda: sensors.listen(head, heading))
+                        # se întoarce pe loc; dacă politica nu îl rotește în 2 s, îi dă și puțină viteză înainte
+                        if vx > 0.05 or abs(wz) < 0.2 or abs(wrap(heading - yaw_turn)) > 0.2:
+                            t_turn, yaw_turn = t, heading
+                        elif t - t_turn > 2.0:
+                            vx = 0.15
                     if clear < CRAWL_BELOW:  # placă joasă în față: întâi se oprește în picioare
                         vx, wz = 0.0, 0.0
                 elif state == "PATRU_LABE" and args_cli.quad == "ciclu" and quad_mode == "ciclu":
@@ -451,7 +528,7 @@ def main():
         for te, st, why in events:
             print(f"   t={te:6.2f} s  {st:9s} {why}")
         print(f"[TRACE] traseu salvat în {out}")
-        print(f"[TRACE] zonele scenei (x față de start): {env_cfg.zones}, victimă la {env_cfg.victim_offset[0]:.1f} m")
+        print(f"[TRACE] zonele scenei (x față de start): {env_cfg.zones}")
         viewer.close()
         env.close()
 

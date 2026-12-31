@@ -883,7 +883,17 @@ Decorul e doar vizual; fizica și scanerele folosesc aceleași piese simple ca �
   2 minute de încărcat materiale. Texturile oamenilor nu se găsesc: Isaac Lab rescrie căile din modelul descărcat în căi
   locale absolute, iar codul le lipea după adresa serverului. Corecție: căile absolute rămân neschimbate, texturile
   materialelor proprii se descarcă o singură dată pe disc, iar misiunea pornește abia după ce s-au încărcat materialele.
-- **Rularea 3**: urmează.
+- **Rularea 3**: decorul se vede bine (observat de operator); încărcarea durează mult.
+
+### M13. Căutarea a două victime (verificată în afara Isaac)
+
+Se adaugă a doua cameră, a doua victimă, un calorifer cald ca sursă falsă, căutarea (`search.py`) și camera robotului în dreapta.
+Politicile și traseul până în prima cameră nu se schimbă; din geometria veche s-a înlocuit doar peretele din capăt.
+
+- Robot cinematic în camerele reale (viteză, derivă și direcție cu erori), 25 de porniri: **25 din 25** găsesc ambele victime,
+  resping caloriferul și spun corect cine răspunde; 57–88 s de căutare; centrul robotului la cel puțin 0.54 m de obstacole.
+- Scriptul întreg, cu un robot simulat simplificat în locul Isaac: de la start la raport în 118 s, fără erori.
+- **În Isaac: netestat.** De urmărit: întoarcerea pe loc cu politica de mers, mersul printre obiecte, fluiditatea cu două camere.
 
 ## Politicile finale folosite în proiect
 

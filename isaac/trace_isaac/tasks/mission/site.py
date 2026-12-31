@@ -7,7 +7,8 @@ Etajele au căzut unul peste altul și au lăsat goluri de supraviețuire la par
   x = -10 … -5.5 m gol sub placa primului etaj, înălțime 1.15 m        -> ghemuit
   x = -5.5 … -4.5  fisură deschisă spre cer
   x = -4.5 … -0.5  gol foarte strâmt, 0.75 m                           -> târâre
-  x = -0.5 … 7.5 m camera de la parter rămasă întreagă (2.3 m), victima -> ridicare, mers
+  x = -0.5 … 7.5 m camera de la parter rămasă întreagă (2.3 m), victima 1 -> ridicare, mers, căutare
+  x = 7.75 … 12.5  camera a doua, dincolo de un perete rupt: victima 2 și un calorifer cald (sursă falsă)
 
 Deasupra golurilor sunt plăcile celorlalte etaje, înclinate și decalate, până la ~6 m. Toată geometria de aici
 e un singur mesh de teren, deci scanerele robotului (sol și tavan) o văd. Restul cartierului e în `city.py`.
@@ -20,6 +21,14 @@ import trimesh
 from isaaclab.terrains import SubTerrainBaseCfg
 from isaaclab.terrains.trimesh.utils import make_plane
 from isaaclab.utils import configclass
+
+
+# mobilă și moloz care există doar în decor, dar pe care camera robotului le vede și le ocolește: (centru, dimensiuni, yaw)
+OBSTACLES = [
+    ((5.55, 0.65, 0.33), (1.15, 1.0, 0.55), 0.22),  # bucata de tavan de peste picioarele victimei 1
+    ((3.0, -2.05, 0.4), (0.45, 1.44, 0.8), 0.2),  # televizorul
+    ((5.2, -2.1, 0.25), (0.97, 0.57, 0.46), 1.13),  # scaunul
+]
 
 
 def box(size, center, rpy=(0.0, 0.0, 0.0)) -> trimesh.Trimesh:
@@ -41,7 +50,7 @@ def site_meshes(cfg: CollapsedBlockSiteCfg) -> list[trimesh.Trimesh]:
 
 
 def site_parts(cfg: CollapsedBlockSiteCfg) -> list[tuple[str, trimesh.Trimesh]]:
-    """Aceleași piese, fiecare cu felul ei: placa, zid, perete, mobilier, umplutura, strivit, moloz, sfaramatura.
+    """Aceleași piese, fiecare cu felul ei: placa, zid, perete, mobilier, calorifer, umplutura, strivit, moloz, sfaramatura.
 
     Felul îl folosește doar aspectul (`visuals.py`); pentru fizică și senzori contează doar mesh-urile."""
     rng = np.random.default_rng(cfg.seed)
@@ -80,11 +89,20 @@ def site_parts(cfg: CollapsedBlockSiteCfg) -> list[tuple[str, trimesh.Trimesh]]:
     m.kind = "perete"
     for y in (cfg.room_half_width + 0.125, -cfg.room_half_width - 0.125):
         m.append(box((rx[1] - rx[0], 0.25, cfg.room_height), ((rx[0] + rx[1]) / 2, y, cfg.room_height / 2)))
-    m.append(box((0.25, 2 * cfg.room_half_width + 0.5, cfg.room_height), (rx[1] + 0.125, 0.0, cfg.room_height / 2)))
+    # peretele dintre camere, cu o spărtură; apoi camera a doua
+    r2, hw, gap = cfg.room2_x, cfg.room_half_width + 0.25, cfg.gap_y
+    for y0, y1 in ((-hw, gap[0]), (gap[1], hw)):
+        m.append(box((0.25, y1 - y0, cfg.room_height), (rx[1] + 0.125, (y0 + y1) / 2, cfg.room_height / 2)))
+    for y in (hw - 0.125, -hw + 0.125):
+        m.append(box((r2[1] - r2[0], 0.25, cfg.room_height), ((r2[0] + r2[1]) / 2, y, cfg.room_height / 2)))
+    m.append(box((0.25, 2 * hw, cfg.room_height), (r2[1] + 0.125, 0.0, cfg.room_height / 2)))
+    m.kind = "calorifer"
+    m.append(box((0.12, 1.0, 0.6), cfg.radiator_pos))
     m.kind = "mobilier"
     # mobilier răsturnat în cameră (lângă pereți, nu pe traseu)
     for x, y, s in ((1.0, -1.9, (1.6, 0.6, 0.8)), (6.3, 1.8, (1.0, 0.8, 1.1)), (2.8, 2.0, (0.6, 0.6, 0.45))):
         m.append(box(s, (x, y, s[2] / 2), (0.0, 0.0, rng.uniform(-0.4, 0.4))))
+    m.append(box((1.1, 1.63, 0.26), (11.55, 1.5, 0.13), (0.0, 0.0, 0.12)))  # bibliotecă răsturnată, camera a doua
 
     m.kind = "umplutura"
     # --- umplutură (pereți striviți) între plafonul golurilor și etajele căzute
@@ -181,5 +199,11 @@ class CollapsedBlockSiteCfg(SubTerrainBaseCfg):
     pancake_layers: int = 4
     num_rubble: int = 70
     num_small_debris: int = 80
+    room2_x: tuple[float, float] = (7.75, 12.5)
+    gap_y: tuple[float, float] = (-1.9, -0.5)
+    """Spărtura din peretele dintre camere."""
+    radiator_pos: tuple[float, float, float] = (12.42, -1.2, 0.45)
     victim_pos: tuple[float, float, float] = (4.5, 0.6, 0.18)
-    """Poziția victimei în lume."""
+    """Poziția victimei 1 în lume (conștientă, bate în moloz); capul spre −x."""
+    victim2_pos: tuple[float, float, float] = (9.5, 1.55, 0.18)
+    """Poziția victimei 2 (inconștientă, nu se aude); capul spre −x."""

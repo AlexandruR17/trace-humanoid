@@ -49,6 +49,7 @@ MATERIALS = {
     "frunze": dict(tex={"base": f"{_TREE_TEX}/ashleaves1_basecolor.png", "normal": f"{_TREE_TEX}/ashleaves1_normal.png"},
                    rough=0.6),
     "lemn": dict(tex=_tex("Wood", "Oak"), tile=1.0, tint=(0.75, 0.68, 0.60)),
+    "calorifer": dict(color=(0.86, 0.84, 0.78), rough=0.35, metal=0.0),
     "geam": dict(color=(0.05, 0.07, 0.09), rough=0.08, metal=0.0),
 }
 
@@ -166,6 +167,15 @@ def dressed_site(cfg, cut_y: float = -1.55, cut_z: float = 0.6) -> dict[tuple[st
                              full_only)
         elif kind == "perete":
             out[("zugraveala", full_only)].append(mesh)
+        elif kind == "calorifer":  # elemenți verticali, în volumul cutiei
+            for i in range(12):
+                fin = trimesh.creation.box((size[0], 0.062, size[2]))
+                fin.apply_translation((0, (i - 5.5) * size[1] / 12, 0))
+                out[("calorifer", full_only)].append(fin.apply_transform(tf))
+            for z in (-0.22, 0.22):
+                bar = trimesh.creation.box((0.05, size[1] * 0.99, 0.05))
+                bar.apply_translation((0, 0, z))
+                out[("calorifer", full_only)].append(bar.apply_transform(tf))
         elif kind == "strivit":
             out[(rng.choice(["caramida", "tencuiala"]), full_only)].append(mesh)
         elif kind in ("moloz", "sfaramatura"):
@@ -174,7 +184,7 @@ def dressed_site(cfg, cut_y: float = -1.55, cut_z: float = 0.6) -> dict[tuple[st
             out[(rng.choice(["beton", "beton_praf", "caramida"], p=[0.4, 0.3, 0.3]), full_only)].append(m)
     # --- solul: curtea (pământ), fâșia cu praf și pietriș din jurul blocului, betonul de sub plăci, parchetul camerei
     sx, sy = cfg.size[0] / 2 + 1, cfg.size[1] / 2 + 1
-    rx0, rh = cfg.room_x[0], cfg.room_half_width
+    rx0, rh, rx1 = cfg.room_x[0], cfg.room_half_width, cfg.room2_x[1]
 
     def ground(mat, x0, x1, y0, y1):
         if x1 > x0 and y1 > y0:
@@ -192,10 +202,10 @@ def dressed_site(cfg, cut_y: float = -1.55, cut_z: float = 0.6) -> dict[tuple[st
     ground("pietris", fx0, fx1, fy1, gy)
     ground("pietris", fx0, fx1, -gy, fy0)
     ground("beton_inchis", fx0, rx0, fy0, fy1)
-    ground("beton_inchis", cfg.room_x[1], fx1, fy0, fy1)
-    ground("beton_inchis", rx0, cfg.room_x[1], rh, fy1)
-    ground("beton_inchis", rx0, cfg.room_x[1], fy0, -rh)
-    ground("parchet", rx0, cfg.room_x[1], -rh, rh)
+    ground("beton_inchis", rx1, fx1, fy0, fy1)
+    ground("beton_inchis", rx0, rx1, rh, fy1)
+    ground("beton_inchis", rx0, rx1, fy0, -rh)
+    ground("parchet", rx0, rx1, -rh, rh)
 
     # --- moloz mărunt (doar vizual): cel înalt stă lângă ziduri, pe traseu rămân doar pietricele sub 1.5 cm
     def scatter(n, xr, yr, lo, hi):
@@ -212,6 +222,15 @@ def dressed_site(cfg, cut_y: float = -1.55, cut_z: float = 0.6) -> dict[tuple[st
         scatter(330, (fx0 - 3.2, fx0 + 0.2), sorted((s * (cw + 0.5), s * (fy1 + 2.0))), 0.05, 0.28)
         scatter(260, (fx0, fx1), sorted((s * fy1, s * (fy1 + 2.8))), 0.05, 0.28)
     scatter(500, (fx0 - 3.0, cfg.room_x[1]), (-cw, cw), 0.006, 0.013)
+    # spărtura dintre camere: zidărie ruptă pe margini și moloz la baza lor; mijlocul rămâne liber
+    for y, s in ((cfg.gap_y[0], 1), (cfg.gap_y[1], -1)):
+        for z in np.arange(0.12, cfg.room_height, 0.22):
+            d = rng.uniform(0.04, 0.16)
+            out[("caramida", False)].append(
+                chunk((0.23, 0.24, 0.24), (cfg.room_x[1] + 0.125, y + s * (d - 0.12), z), (0, 0, 0), rng, 0.4))
+        scatter(45, (cfg.room_x[1] - 0.5, cfg.room2_x[0] + 0.5), sorted((y - s * 0.45, y + s * 0.12)), 0.03, 0.16)
+    for s in (-1, 1):
+        scatter(40, cfg.room2_x, sorted((s * (rh - 0.45), s * (rh - 0.05))), 0.02, 0.09)
     # praf de beton pe jos: pete neregulate, la 1–2 mm deasupra podelei
     w = cw
     for k in range(45):
@@ -243,18 +262,18 @@ def dressed_site(cfg, cut_y: float = -1.55, cut_z: float = 0.6) -> dict[tuple[st
     return {k: trimesh.util.concatenate(v) for k, v in out.items() if v}
 
 
-# mobila: (fișier, scară, rotații [grade], x, y); primele trei stau în locul cutiilor din site.py
+# mobila: (fișier, scară, rotații [grade], x, y); primele trei și biblioteca stau în locul cutiilor din site.py
 FURNITURE = [
     (f"{RES}/Furniture/FurnitureSets/Crestwood/Crestwood_Loveseat.usd", 0.01, (0, 0, 8), 1.0, -1.95),
     (f"{RES}/Furniture/Chairs/Armchair.usd", 0.01, (90, 0, 25), 6.3, 1.8),
     (f"{RES}/Furniture/EndTables/Ellendale.usd", 0.01, (0, 90, 20), 2.8, 2.0),
-    (f"{RES}/Furniture/Bookshelves/Fenton.usd", 0.01, (0, -14, 90), 7.1, -0.9),
-    (f"{RES}/Furniture/DiningSets/DesPeres/DesPeres_Chair.usd", 0.01, (90, 0, 65), 6.0, -1.9),
+    (f"{RES}/Furniture/Bookshelves/Fenton.usd", 0.01, (-90, 0, 7), 11.55, 1.5),
+    (f"{RES}/Furniture/DiningSets/DesPeres/DesPeres_Chair.usd", 0.01, (90, 0, 65), 5.2, -2.1),
     (f"{RES}/Electronics/Televisions/TV_Wall.usd", 0.01, (0, -78, 12), 3.0, -2.0),
-    (f"{RES}/Decor/Books/BookStack_01.usd", 0.01, (0, 0, 40), 6.5, -0.2),
-    (f"{RES}/Decor/Books/Book_11.usd", 0.01, (0, 0, 15), 6.2, -0.7),
-    (f"{RES}/Decor/Books/Book_33.usd", 0.01, (0, 0, 80), 6.45, -1.2),
-    (f"{RES}/Decor/Books/Book_11.usd", 0.01, (180, 0, 130), 5.6, -1.3),
+    (f"{RES}/Decor/Books/BookStack_01.usd", 0.01, (0, 0, 40), 7.15, 0.75),
+    (f"{RES}/Decor/Books/Book_11.usd", 0.01, (0, 0, 15), 10.6, 1.0),
+    (f"{RES}/Decor/Books/Book_33.usd", 0.01, (0, 0, 80), 10.75, 1.7),
+    (f"{RES}/Decor/Books/Book_11.usd", 0.01, (180, 0, 130), 6.9, -2.2),
     (f"{RES}/Decor/Books/Book_33.usd", 0.01, (0, 0, -30), 2.2, -1.75),
 ]
 
@@ -493,6 +512,8 @@ def spawn_site(stage, prim_path: str, cfg, root: str | None = None, local=None, 
     lying = people.euler((0, 0, 90)) @ people.euler((-90, 0, 0))
     vx, vy, _ = cfg.victim_pos
     spawn_person(stage, f"{prim_path}/victima", root, people.VICTIM, people.POSE_VICTIM, lying, (vx, vy), local, True, preview)
+    vx, vy, _ = cfg.victim2_pos
+    spawn_person(stage, f"{prim_path}/victima_2", root, people.VICTIM2, people.POSE_VICTIM2, lying, (vx, vy), local, True, preview)
     for i, (pose, yaw, xy) in enumerate(((people.POSE_STAND, 65, (-19.3, 2.6)), (people.POSE_RADIO, 120, (-18.4, -3.0)))):
         spawn_person(stage, f"{prim_path}/salvator_{i}", root, people.RESCUER, pose, people.euler((0, 0, yaw)), xy, local,
                      False, preview)

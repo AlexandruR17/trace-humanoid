@@ -49,10 +49,11 @@ def _write_mesh(stage, path: str, mesh: trimesh.Trimesh, color):
 
 class MissionViewer:
     def __init__(self, env, meshes_world: list[trimesh.Trimesh], floor_size: tuple[float, float],
-                 follow: bool = True, cut_y: float = -1.55, cut_z: float = 0.6, site_cfg=None, city_cfg=None):
+                 follow: bool = True, cut_y: float = -1.55, cut_z: float = 0.6, site_cfg=None, city_cfg=None,
+                 pov: bool = True, thermal: bool = False):
         import carb  # noqa: PLC0415
         import omni.appwindow  # noqa: PLC0415
-        from pxr import Gf, UsdGeom, UsdLux  # noqa: PLC0415
+        from pxr import Gf, Sdf, UsdGeom, UsdLux  # noqa: PLC0415
 
         from isaaclab.sim.utils.stage import get_current_stage  # noqa: PLC0415
 
@@ -81,7 +82,7 @@ class MissionViewer:
                 stage.RemovePrim("/World/TraceDecor")
             else:
                 for prim in stage.Traverse():  # capsula victimei rămâne doar pentru fizică
-                    if prim.GetName() == "Victim":
+                    if prim.GetName() in ("Victim", "Victim2"):
                         UsdGeom.Imageable(prim).MakeInvisible()
         if self.full_prim is not None and city_cfg is not None:
             from .city import spawn_realistic_city  # noqa: PLC0415
@@ -106,7 +107,18 @@ class MissionViewer:
         self.lamp.CreateIntensityAttr(60000.0)
         self.lamp.CreateRadiusAttr(0.06)
         self.lamp.CreateColorAttr(Gf.Vec3f(1.0, 0.95, 0.85))
+        self.lamp.GetPrim().CreateAttribute("visibleInPrimaryRay", Sdf.ValueTypeNames.Bool).Set(False)
         self.lamp_xf = UsdGeom.XformCommonAPI(self.lamp.GetPrim())
+
+        # --- camera de pe capul robotului, în dreapta ferestrei
+        self.robot_view = None
+        if pov:
+            from .robot_view import RobotView  # noqa: PLC0415
+
+            try:
+                self.robot_view = RobotView(stage, thermal)
+            except Exception as e:  # noqa: BLE001  (fereastra nu trebuie să oprească misiunea)
+                print(f"[TRACE] camera robotului nu s-a putut deschide ({type(e).__name__}: {e})")
 
         # --- tastatura
         self._input = carb.input.acquire_input_interface()
@@ -184,7 +196,8 @@ class MissionViewer:
         hit = (b[:, 0] <= x) & (x <= b[:, 3]) & (b[:, 1] <= y) & (y <= b[:, 4])
         return float(b[hit, 2].min()) if hit.any() else math.inf
 
-    def update(self, pos: tuple[float, float, float], heading: float):
+    def update(self, pos: tuple[float, float, float], heading: float, head: tuple[float, float, float] | None = None):
+        """`head`: poziția camerei de pe cap."""
         x, y, z = pos
         cos_h, sin_h = math.cos(heading), math.sin(heading)
         # plafonul la robot și 1 m în fața lui (camera coboară din timp, înainte să intre sub placă)
@@ -192,6 +205,10 @@ class MissionViewer:
         # lanterna: puțin deasupra și în fața robotului, sub plafon
         lx, ly = x + 0.5 * math.cos(heading), y + 0.5 * math.sin(heading)
         lz = min(z + 0.45, min(c_rob, self.ceiling_at(lx, ly)) - 0.08)
+        if head is not None:  # lanternă frontală: imediat deasupra camerei, ca să nu apară în imagine
+            lx, ly, lz = head[0], head[1], min(head[2] + 0.09, self.ceiling_at(head[0], head[1]) - 0.08)
+            if self.robot_view is not None:
+                self.robot_view.update(head, heading)
         self.lamp_xf.SetTranslate(self._Gf.Vec3d(lx, ly, lz))
         if not self.follow:
             return

@@ -53,11 +53,10 @@ SITE = CollapsedBlockSiteCfg(proportion=1.0)
 CORRIDOR = CollapsedBuildingTerrainCfg(proportion=1.0)
 
 
-@configclass
-class MissionSceneCfg(TraceSceneCfg):
-    # victima: o capsulă de mărimea unui om, întinsă pe jos (va primi temperatura ~36 °C la camera termică)
-    victim = RigidObjectCfg(
-        prim_path="{ENV_REGEX_NS}/Victim",
+def _victim(name: str) -> RigidObjectCfg:
+    """O victimă, pentru fizică: o capsulă de mărimea unui om, întinsă pe jos."""
+    return RigidObjectCfg(
+        prim_path=f"{{ENV_REGEX_NS}}/{name}",
         spawn=sim_utils.CapsuleCfg(
             radius=0.18,
             height=1.35,
@@ -70,7 +69,13 @@ class MissionSceneCfg(TraceSceneCfg):
 
 
 @configclass
+class MissionSceneCfg(TraceSceneCfg):
+    victim = _victim("Victim")
+
+
+@configclass
 class DistrictSceneCfg(MissionSceneCfg):
+    victim2 = _victim("Victim2")
     city = AssetBaseCfg(prim_path="/World/City", spawn=BucharestDistrictCfg())
 
 
@@ -103,7 +108,8 @@ class TraceG1MissionEnvCfg(TraceG1MultiModeEnvCfg):
     zones: str = (
         f"ghemuit {SITE.crouch_x[0] - SITE.start_x:.1f}–{SITE.crouch_x[1] - SITE.start_x:.1f} m, "
         f"târâre {SITE.crawl_x[0] - SITE.start_x:.1f}–{SITE.crawl_x[1] - SITE.start_x:.1f} m, "
-        f"cameră {SITE.room_x[0] - SITE.start_x:.1f}–{SITE.room_x[1] - SITE.start_x:.1f} m"
+        f"cameră {SITE.room_x[0] - SITE.start_x:.1f}–{SITE.room_x[1] - SITE.start_x:.1f} m, "
+        f"camera a doua {SITE.room2_x[0] - SITE.start_x:.1f}–{SITE.room2_x[1] - SITE.start_x:.1f} m"
     )
     free_camera: tuple = ((-48.0, -38.0, 26.0), (-4.0, 0.0, 2.0))
 
@@ -149,6 +155,16 @@ class TraceG1MissionEnvCfg(TraceG1MultiModeEnvCfg):
             mode="reset",
             params={"offset": self.victim_offset, "asset_cfg": SceneEntityCfg("victim")},
         )
+
+        if hasattr(self.scene, "victim2"):  # doar în cartier
+            self.events.place_victim2 = EventTerm(
+                func=ms_mdp.place_relative_to_origin,
+                mode="reset",
+                params={
+                    "offset": (SITE.victim2_pos[0] - SITE.start_x, SITE.victim2_pos[1], SITE.victim2_pos[2]),
+                    "asset_cfg": SceneEntityCfg("victim2"),
+                },
+            )
 
         # camera urmărește robotul (din spate-stânga, ușor de sus)
         self.viewer = ViewerCfg(eye=(-3.0, 2.5, 2.0), lookat=(1.0, 0.0, 0.3), origin_type="asset_root", asset_name="robot")

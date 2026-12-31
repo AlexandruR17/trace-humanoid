@@ -135,6 +135,23 @@ sunt în repo). `--decor simplu` revine la piesele colorate.
 
 Pentru teste rapide există și scena simplă `TRACE-G1-Mission-Corridor` (`building.py`), cu opțiunea `--scene coridor`.
 
+### Căutarea victimelor (`search.py`)
+
+Robotul știe doar unde e intrarea. Ajuns în camere, face singur restul:
+
+1. **ascultă** 1.5 s: `sar/perception/acoustic.py` dă direcția bătăilor (4 microfoane, GCC-PHAT);
+2. **privește** de 2 ori pe secundă: raze trase prin geometria blocului dau adâncimea, iar `sar/perception/thermal_camera.py`
+   imaginea termică (96×64, praf, zgomot). Zidurile ascund ce e în spatele lor;
+3. **își face harta** (celule de 10 cm) și merge spre sursele calde neverificate, apoi spre marginea zonei văzute;
+4. **decide** de la cel mult ~2.3 m: 28–38 °C = om, altfel sursă falsă. Dacă bătăile vin din direcția lui, „răspunde”;
+5. **scrie raportul** în `logs\trace_mission\<data_ora>_raport.json`.
+
+Limite: poziția robotului vine din simulare (nu există SLAM), camera termică vede geometria simplă a scenei, nu decorul, iar
+fiecare om e aproximat cu câteva cutii la temperatura pielii și a hainelor.
+
+**Camera robotului** apare în dreapta ferestrei, cu imaginea termică sub ea. E stabilizată: privește înainte și când robotul e în
+patru labe. `--fara_pov` le oprește (scena nu mai e desenată de două ori).
+
 **Scriptul** `scripts/trace_mission.py` încarcă cele trei politici exportate și le comută după un automat de stări.
 Pentru fiecare politică ia singur cel mai nou antrenament complet (cel puțin 1000 de iterații) care are
 `exported/policy.pt`, adică pentru care s-a rulat `play`. Căile alese apar în consolă la pornire și se pot

@@ -164,7 +164,10 @@ moloz în jur și 80 de bucăți mici împrăștiate, inclusiv pe traseu:
 | 11.5 – 16.5 m | fisură, apoi gol foarte strâmt | 0.75 m | 3. patru labe |
 | 16.5 – 24.5 m | camera rămasă întreagă la parter | 2.3 m | 4. ridicare, apoi 1. mers |
 
-Victima (deocamdată o capsulă) e la 21.5 m de start, în cameră.
+| 24.7 – 29.5 m | camera a doua, după un perete rupt | 2.3 m | 1. mers |
+
+În camere sunt **două victime** (una conștientă, care bate în moloz, și una inconștientă) și un **calorifer cald**, ca sursă
+falsă. Robotul nu știe unde sunt: ascultă, își face harta din adâncime, verifică fiecare sursă caldă și scrie un raport.
 
 **Camera** din simulare urmărește robotul din spate, din lateral sau de sus. Coboară singură sub plăci,
 poate arăta blocul în secțiune și are o lanternă (tastele `C`, `1`, `2`, `3`, `V`, `L`).
@@ -385,19 +388,20 @@ Toate task-urile și opțiunile sunt descrise în [isaac/README.md](isaac/README
 - politicile MultiMode v3, StandUp v3 și Crawl v7, toate pe G1 cu cupluri reale;
 - coborârea, mersul și ridicarea din patru labe, pe traiectorii calculate;
 - cartierul din București și blocul prăbușit;
+- căutarea victimelor cu cameră termică și microfoane simulate (testată fără Isaac, cu un robot cinematic);
 - misiunea în Isaac, cu cele 4 moduri, ridicarea după spațiu, camera și jurnalul de diagnostic.
 
 ### În lucru 🔧
 
-- **testul complet al misiunii**, de la stradă până la victimă, fără căderi.
+- **testul complet al misiunii în Isaac**, de la stradă până la raportul cu cele două victime, fără căderi.
 
 ### Urmează 📋
 
 1. misiunea cap-coadă, înregistrată (clip + jurnal CSV);
 2. modelul termic al motoarelor și bateria, alimentate cu cuplurile reale din Isaac;
-3. camera termică în Isaac (Replicator), date sintetice și un detector YOLO termic/RGB;
-4. localizarea acustică cu pozițiile din Isaac;
-5. rețeaua de traversabilitate și planificatorul A* în locul traseului fix;
+3. camera termică din imaginile Isaac (Replicator), date sintetice și un detector YOLO termic/RGB;
+4. rețeaua de traversabilitate și planificarea pe tot traseul, nu doar în camere;
+5. localizare din senzori (SLAM) în locul poziției din simulare;
 6. sim-to-sim: politicile exportate (ONNX) rulate în alt simulator fizic;
 7. experimente, clipul final și raportul.
 

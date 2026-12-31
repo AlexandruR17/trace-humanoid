@@ -1,0 +1,104 @@
+"""Ce vede robotul: în dreapta ferestrei, camera de pe cap (color), iar sub ea imaginea termică și ultimul mesaj.
+
+Camera e stabilizată (ca pe un suport mobil): privește mereu înainte, ușor în jos, și când trunchiul e culcat în patru
+labe. Imaginea color e doar pentru operator; decizia se ia din imaginea termică și din adâncime (`search.py`).
+"""
+from __future__ import annotations
+
+import math
+
+import numpy as np
+
+from .search import HFOV, PITCH
+
+CAMERA = "/World/TraceVisual/camera_robot"
+TITLE, TITLE_IR = "Camera robotului", "Camera termica"
+SHARE = 0.36  # cât din lățimea imaginii principale ocupă
+
+
+def _iron() -> np.ndarray:
+    """Paletă termică: negru, violet, portocaliu, galben, alb."""
+    stops = np.array([[0, 0, 10], [70, 0, 120], [190, 30, 100], [245, 120, 20], [255, 215, 50], [255, 255, 245]], float)
+    x = np.linspace(0, len(stops) - 1, 256)
+    rgb = np.stack([np.interp(x, np.arange(len(stops)), stops[:, i]) for i in range(3)], 1)
+    return np.c_[rgb, np.full(256, 255)].astype(np.uint8)
+
+
+def camera_matrix(pos, yaw: float, pitch: float = PITCH) -> np.ndarray:
+    """Matrice USD (vectori rând): camera privește spre −z, cu y în sus."""
+    fwd = np.array([math.cos(yaw) * math.cos(pitch), math.sin(yaw) * math.cos(pitch), -math.sin(pitch)])
+    right = np.array([math.sin(yaw), -math.cos(yaw), 0.0])
+    m = np.eye(4)
+    m[0, :3], m[1, :3], m[2, :3], m[3, :3] = right, np.cross(right, fwd), -fwd, pos
+    return m
+
+
+class RobotView:
+    def __init__(self, stage, thermal: bool = True, size: tuple[int, int] = (800, 500)):
+        import asyncio  # noqa: PLC0415
+
+        import omni.kit.viewport.utility as vp  # noqa: PLC0415
+        import omni.ui as ui  # noqa: PLC0415
+        from pxr import Gf, UsdGeom  # noqa: PLC0415
+
+        self._Gf, self._lut = Gf, _iron()
+        cam = UsdGeom.Camera.Define(stage, CAMERA)
+        cam.CreateHorizontalApertureAttr(20.955)
+        cam.CreateVerticalApertureAttr(20.955 * size[1] / size[0])
+        cam.CreateFocalLengthAttr(20.955 / 2 / math.tan(HFOV / 2))
+        cam.CreateClippingRangeAttr(Gf.Vec2f(0.03, 500.0))
+        self.op = cam.AddTransformOp()
+        self.pos = self.dir = None
+
+        main = vp.get_active_viewport_window()
+        self.window = vp.create_viewport_window(TITLE, width=size[0], height=size[1], camera_path=CAMERA)
+        self.window.viewport_api.camera_path = CAMERA
+        self.window.viewport_api.resolution = size
+        self.provider = self.ir_window = self.label = None
+        if thermal:
+            self.provider = ui.ByteImageProvider()
+            self.ir_window = ui.Window(TITLE_IR, width=size[0], height=size[1])
+            with self.ir_window.frame, ui.VStack():
+                ui.ImageWithProvider(self.provider)
+                self.label = ui.Label("", height=44, word_wrap=True, style={"font_size": 18})
+        asyncio.ensure_future(self._dock(ui, getattr(main, "title", None) or "Viewport"))
+
+    async def _dock(self, ui, main_title: str):
+        """Lipește ferestrele în dreapta; dacă nu se poate, rămân ferestre libere, care se pot trage cu mouse-ul."""
+        import omni.kit.app  # noqa: PLC0415
+
+        app = omni.kit.app.get_app()
+        try:
+            for _ in range(4):
+                await app.next_update_async()
+            names = (main_title, "Visualizer Viewport", "Viewport", "Viewport Next")
+            main = next(w for w in (ui.Workspace.get_window(n) for n in names) if w and w.title != TITLE)
+            pov = ui.Workspace.get_window(TITLE)
+            pov.dock_in(main, ui.DockPosition.RIGHT, SHARE)
+            await app.next_update_async()
+            if self.ir_window is not None:
+                ui.Workspace.get_window(TITLE_IR).dock_in(pov, ui.DockPosition.BOTTOM, 0.5)
+                await app.next_update_async()
+            main.focus()
+        except Exception as e:  # noqa: BLE001
+            print(f"[TRACE] fereastra „{TITLE}” nu s-a putut lipi în dreapta ({type(e).__name__}: {e}); trage-o cu mouse-ul")
+
+    def update(self, pos, yaw: float):
+        """Mută camera; o netezire scurtă scoate tremuratul de la fiecare pas."""
+        pos, d = np.asarray(pos, float), np.array([math.cos(yaw), math.sin(yaw)])
+        if self.pos is None or np.linalg.norm(pos - self.pos) > 1.0:
+            self.pos, self.dir = pos, d
+        self.pos = self.pos + 0.4 * (pos - self.pos)
+        self.dir = self.dir + 0.25 * (d - self.dir)
+        m = camera_matrix(self.pos, math.atan2(self.dir[1], self.dir[0]))
+        self.op.Set(self._Gf.Matrix4d(m.tolist()))
+
+    def show_thermal(self, img: np.ndarray):
+        if self.provider is None:
+            return
+        rgba = np.ascontiguousarray(np.repeat(np.repeat(self._lut[img], 5, 0), 5, 1))
+        self.provider.set_bytes_data(rgba.flatten().data, [rgba.shape[1], rgba.shape[0]])
+
+    def message(self, text: str):
+        if self.label is not None:
+            self.label.text = text

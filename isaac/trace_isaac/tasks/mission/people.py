@@ -10,6 +10,7 @@ import numpy as np
 
 PEOPLE = "Isaac/People/Characters"
 VICTIM = f"{PEOPLE}/F_Business_02/F_Business_02.usd"
+VICTIM2 = f"{PEOPLE}/M_Medical_01/M_Medical_01.usd"
 RESCUER = f"{PEOPLE}/original_male_adult_construction_05/male_adult_construction_05.usd"
 
 # rotații [grade] ale articulațiilor, în axele modelului în picioare: x = spre stânga lui, y = spre spate, z = în sus
@@ -19,6 +20,11 @@ POSE_VICTIM = {  # întinsă pe spate, un genunchi îndoit, capul spre robot, un
     "L_Upperarm": (0, 48, 0), "L_Forearm": (-75, 0, -20),
     "R_Upperarm": (0, -62, 0), "R_Forearm": (-28, 0, 35),
     "Head": (8, 0, 24), "Spine01": (-6, 0, 5),
+}
+POSE_VICTIM2 = {  # inconștient, pe spate, picioarele întinse, un braț peste piept, capul căzut într-o parte
+    "L_Thigh": (0, 0, -9), "L_Foot": (32, 0, 0), "R_Thigh": (-14, 0, 12), "R_Calf": (30, 0, 0), "R_Foot": (26, 0, 0),
+    "L_Upperarm": (0, 58, 0), "L_Forearm": (-18, 0, -8), "R_Upperarm": (0, -52, 0), "R_Forearm": (-14, 0, 30),
+    "Head": (4, 0, -38),
 }
 POSE_STAND = {"L_Upperarm": (0, 72, 0), "R_Upperarm": (0, -72, 0), "L_Forearm": (-12, 0, 0), "R_Forearm": (-12, 0, 0)}
 POSE_RADIO = {"L_Upperarm": (0, 72, 0), "L_Forearm": (-14, 0, 0), "R_Upperarm": (0, -68, 0),
