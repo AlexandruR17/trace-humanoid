@@ -18,6 +18,7 @@ from .site import site_parts
 MAT = "NVIDIA/Materials/Base"
 RES = "NVIDIA/Assets/ArchVis/Residential"
 TREES = "NVIDIA/Assets/Vegetation/Trees"
+_TREE_TEX = f"{TREES}/materials/textures"
 
 
 def _tex(folder: str, name: str, normal: str = "N", orm: bool = True) -> dict:
@@ -42,6 +43,10 @@ MATERIALS = {
     "praf": dict(tex=_CONC, tile=1.8, tint=(0.62, 0.58, 0.51)),
     "iarba": dict(tex=_tex("Natural", "Grass_Countryside", "Normal"), tile=2.5, tint=(1.1, 1.1, 1.0)),
     "armatura": dict(color=(0.23, 0.12, 0.07), rough=0.75, metal=0.6),
+    "scoarta": dict(tex={"base": f"{_TREE_TEX}/tree_bark_03_diff_2k.png", "normal": f"{_TREE_TEX}/tree_bark_03_nor_2k.png"},
+                    rough=0.9),
+    "frunze": dict(tex={"base": f"{_TREE_TEX}/ashleaves1_basecolor.png", "normal": f"{_TREE_TEX}/ashleaves1_normal.png"},
+                   rough=0.6),
     "lemn": dict(tex=_tex("Wood", "Oak"), tile=1.0, tint=(0.75, 0.68, 0.60)),
     "geam": dict(color=(0.05, 0.07, 0.09), rough=0.08, metal=0.0),
 }
@@ -251,6 +256,61 @@ FURNITURE = [
     (f"{RES}/Decor/Books/Book_11.usd", 0.01, (180, 0, 130), 5.6, -1.3),
     (f"{RES}/Decor/Books/Book_33.usd", 0.01, (0, 0, -30), 2.2, -1.75),
 ]
+
+
+def tree_model(path: str, rng, leaf_share: float = 0.14, twig_share: float = 0.35) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+    """Frasinul NVIDIA ca triunghiuri simple: {material: (triunghiuri (F, 3, 3) în metri, uv (F*3, 2))}.
+
+    Originalul are frunzele ca PointInstancer și ~1.6 milioane de triunghiuri. PointInstancer-ul oprea fizica la pornire,
+    deci aici ramurile se copiază explicit, cu mai puține frunze, dar mai mari."""
+    from pxr import Usd, UsdGeom  # noqa: PLC0415
+    from scipy.sparse import coo_matrix  # noqa: PLC0415
+    from scipy.sparse.csgraph import connected_components  # noqa: PLC0415
+
+    stage = Usd.Stage.Open(path)
+    cache = UsdGeom.XformCache()
+    out = {"scoarta": [], "frunze": []}
+
+    def read(prim):
+        m = UsdGeom.Mesh(prim)
+        pts, idx = np.array(m.GetPointsAttr().Get(), float), np.array(m.GetFaceVertexIndicesAttr().Get())
+        cnt = np.array(m.GetFaceVertexCountsAttr().Get())
+        st = np.array(UsdGeom.PrimvarsAPI(prim).GetPrimvar("st").ComputeFlattened())
+        first = np.r_[0, np.cumsum(cnt)[:-1]]
+        corners = np.vstack([np.c_[first[cnt > k + 2], first[cnt > k + 2] + k + 1, first[cnt > k + 2] + k + 2]
+                             for k in range(cnt.max() - 2)])
+        return pts, idx[corners], st[corners]
+
+    for prim in stage.Traverse():
+        if prim.IsA(UsdGeom.PointInstancer):
+            inst = UsdGeom.PointInstancer(prim)
+            proto = stage.GetPrimAtPath(inst.GetPrototypesRel().GetTargets()[0])
+            pts, f, st = read(proto)
+            n = len(pts)
+            graph = coo_matrix((np.ones(2 * len(f)), (np.r_[f[:, 0], f[:, 0]], np.r_[f[:, 1], f[:, 2]])), shape=(n, n))
+            _, label = connected_components(graph, directed=False)  # o componentă = o frunză sau o rămurică
+            leaf = "leaf" in proto.GetRelationship("material:binding").GetTargets()[0].name
+            count = np.bincount(label)
+            center = np.stack([np.bincount(label, pts[:, i]) for i in range(3)], 1) / count[:, None]
+            big = np.bincount(label[f[:, 0]], minlength=len(count))
+            world = np.array(cache.GetLocalToWorldTransform(prim))
+            for mat in inst.ComputeInstanceTransformsAtTime(Usd.TimeCode.Default(), Usd.TimeCode.Default()):
+                if leaf:
+                    keep = rng.random(len(count)) < leaf_share
+                    v = center[label] + 2.4 * (pts - center[label])
+                else:  # ramurile groase rămân toate
+                    keep = (rng.random(len(count)) < twig_share) | (big >= np.quantile(big, 0.9))
+                    v = pts
+                sel = keep[label[f[:, 0]]]
+                m = np.array(mat) @ world
+                out["frunze" if leaf else "scoarta"].append(((v @ m[:3, :3] + m[3, :3])[f[sel]], st[sel]))
+        elif prim.IsA(UsdGeom.Mesh) and not prim.GetParent().IsA(UsdGeom.PointInstancer):
+            pts, f, st = read(prim)
+            m = np.array(cache.GetLocalToWorldTransform(prim))
+            out["scoarta"].append(((pts @ m[:3, :3] + m[3, :3])[f], st))
+    unit = UsdGeom.GetStageMetersPerUnit(stage)
+    return {k: (np.concatenate([a for a, _ in v]) * unit, np.concatenate([b for _, b in v]).reshape(-1, 2))
+            for k, v in out.items()}
 
 
 # ---------------------------------------------------------------------------------------------- scrierea în USD

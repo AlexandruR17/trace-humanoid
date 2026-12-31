@@ -158,11 +158,11 @@ def main():
 
     eye, lookat = env_cfg.free_camera
     env_cfg.viewer = ViewerCfg(eye=eye, lookat=lookat, origin_type="world")
-    site_cfg = None  # decorul realist există doar pentru cartier
+    # decorul realist există doar pentru cartier și se adaugă după pornirea fizicii (în MissionViewer)
+    site_cfg = None
     if args_cli.scene == "cartier":
         from trace_isaac.tasks.mission.mission_env_cfg import SITE
 
-        env_cfg.scene.city.spawn.realistic = args_cli.decor == "realist"
         site_cfg = SITE if args_cli.decor == "realist" else None
     with launch_simulation(env_cfg, args_cli):
         env = instantiate(env_cfg)
@@ -188,7 +188,7 @@ def main():
 
         obs, _ = env.reset()
         viewer = MissionViewer(env, *scene_meshes(args_cli.scene), follow=not args_cli.free_camera,
-                               site_cfg=site_cfg)
+                               site_cfg=site_cfg, city_cfg=env_cfg.scene.city.spawn if site_cfg else None)
         for name, pol in policies.items():  # verificare de dimensiuni înainte de start
             try:
                 with torch.inference_mode():

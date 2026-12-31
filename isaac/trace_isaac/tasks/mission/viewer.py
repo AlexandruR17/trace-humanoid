@@ -48,7 +48,7 @@ def _write_mesh(stage, path: str, mesh: trimesh.Trimesh, color):
 
 class MissionViewer:
     def __init__(self, env, meshes_world: list[trimesh.Trimesh], floor_size: tuple[float, float],
-                 follow: bool = True, cut_y: float = -1.55, cut_z: float = 0.6, site_cfg=None):
+                 follow: bool = True, cut_y: float = -1.55, cut_z: float = 0.6, site_cfg=None, city_cfg=None):
         import carb  # noqa: PLC0415
         import omni.appwindow  # noqa: PLC0415
         from pxr import Gf, UsdGeom, UsdLux  # noqa: PLC0415
@@ -82,6 +82,16 @@ class MissionViewer:
                 for prim in stage.Traverse():  # capsula victimei rămâne doar pentru fizică
                     if prim.GetName() == "Victim":
                         UsdGeom.Imageable(prim).MakeInvisible()
+        if self.full_prim is not None and city_cfg is not None:
+            from .city import spawn_realistic_city  # noqa: PLC0415
+
+            try:
+                spawn_realistic_city(stage, "/World/TraceOras", city_cfg)
+            except Exception as e:  # noqa: BLE001
+                print(f"[TRACE] cartierul cu texturi nu s-a putut încărca ({type(e).__name__}: {e}); rămâne cel simplu")
+                stage.RemovePrim("/World/TraceOras")
+            else:
+                UsdGeom.Imageable(stage.GetPrimAtPath("/World/City")).MakeInvisible()
         if self.full_prim is None:
             self._simple_site(stage, meshes_world, floor_size, cut_y, cut_z)
         # ascunde mesh-ul de teren original (rămâne pentru fizică și scanere)

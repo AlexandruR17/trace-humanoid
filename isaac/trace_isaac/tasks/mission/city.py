@@ -312,46 +312,55 @@ def _spec(name: str, color) -> dict:
     return {"color": color, "rough": 0.7}
 
 
-def _spawn_realistic(stage, prim_path: str, cfg, root: str, preview: bool):
-    from pxr import Gf, UsdGeom  # noqa: PLC0415
+def spawn_realistic_city(stage, prim_path: str, cfg, root: str | None = None, local=None, preview: bool = False,
+                         tree_radius: float = 48.0):
+    """Cartierul cu texturi. Se adaugă după pornirea fizicii (din `viewer.py`), doar din mesh-uri simple.
+
+    Copacii din raza `tree_radius` sunt modele NVIDIA; ceilalți rămân cei simpli."""
+    from pxr import UsdGeom  # noqa: PLC0415
 
     from . import visuals  # noqa: PLC0415
 
+    if root is None:
+        from isaaclab.utils.assets import retrieve_file_path  # noqa: PLC0415
+
+        root, local = visuals.assets_root(), retrieve_file_path
+    UsdGeom.Xform.Define(stage, prim_path)
     parts = _city(cfg)
+    near = [np.hypot(x, y) < tree_radius for x, y, _ in parts.trees]
     for name, (color, meshes) in parts.groups.items():
-        if name.startswith("copac_"):
-            continue
+        if name.startswith("copac_"):  # doar copacii îndepărtați
+            meshes = [m for m in meshes if np.hypot(*m.bounds.mean(0)[:2]) >= tree_radius]
+            if not meshes:
+                continue
         spec = _spec(name, color)
         mat = visuals.make_material(stage, f"{prim_path}/Looks/{name}", spec, root, preview)
         visuals.write_trimesh(stage, f"{prim_path}/{name}", trimesh.util.concatenate(meshes), mat, spec.get("tile", 1.0))
+    # --- copacii apropiați
+    src = f"{root}/{visuals.TREES}/Red_Ash.usd"
     rng = np.random.default_rng(cfg.seed)
-    for i, (x, y, h) in enumerate(parts.trees):  # copaci NVIDIA (în cm), instanțiați: geometria stă o singură dată în memorie
-        kind, h0 = (("Scarlet_Oak", 12.4), ("Red_Ash", 8.4))[int(rng.integers(2))]
-        xf = UsdGeom.Xform.Define(stage, f"{prim_path}/copac_{i}")
-        op = UsdGeom.XformCommonAPI(xf)
-        op.SetTranslate(Gf.Vec3d(x, y, 0.0))
-        op.SetRotate(Gf.Vec3f(0.0, 0.0, float(rng.uniform(0, 360))))
-        op.SetScale(Gf.Vec3f(*[0.01 * h / h0] * 3))
-        prim = stage.DefinePrim(f"{prim_path}/copac_{i}/model")
-        prim.GetReferences().AddReference(f"{root}/{visuals.TREES}/{kind}.usd")
-        prim.SetInstanceable(True)
+    model = visuals.tree_model(local(src) if local else src, rng)
+    h0 = max(tri[..., 2].max() for tri, _ in model.values())
+    mats = {k: visuals.make_material(stage, f"{prim_path}/Looks/{k}", visuals.MATERIALS[k], root, preview) for k in model}
+    for i, (x, y, h) in enumerate(parts.trees):
+        if not near[i]:
+            continue
+        a = rng.uniform(0, 2 * np.pi)
+        r = np.array([[np.cos(a), np.sin(a), 0], [-np.sin(a), np.cos(a), 0], [0, 0, 1]]) * h / h0
+        for k, (tri, uv) in model.items():
+            n = len(tri)
+            visuals.write_mesh(stage, f"{prim_path}/copac_{i}_{k}", tri.reshape(-1, 3) @ r + (x, y, 0.0), np.full(n, 3),
+                               np.arange(3 * n), uv, mats[k])
 
 
-def spawn_city(prim_path: str, cfg: BucharestDistrictCfg, translation=None, orientation=None, stage=None, root=None,
-               preview=False, **kwargs):
-    """Scrie cartierul în scena USD: câte un `UsdGeom.Mesh` pentru fiecare grup, cu texturi (`cfg.realistic`) sau colorat."""
+def spawn_city(prim_path: str, cfg: BucharestDistrictCfg, translation=None, orientation=None, **kwargs):
+    """Scrie cartierul în scena USD: câte un `UsdGeom.Mesh` colorat pentru fiecare grup."""
     from pxr import Gf, UsdGeom, Vt  # noqa: PLC0415
 
-    if stage is None:
-        from isaaclab.sim.utils.stage import get_current_stage  # noqa: PLC0415
+    from isaaclab.sim.utils.stage import get_current_stage  # noqa: PLC0415
 
-        stage = get_current_stage()
-    prim = UsdGeom.Xform.Define(stage, prim_path)
-    if cfg.realistic:
-        from .visuals import assets_root  # noqa: PLC0415
-
-        _spawn_realistic(stage, prim_path, cfg, root or assets_root(), preview)
-        return prim.GetPrim()
+    stage = get_current_stage()
+    root = UsdGeom.Xform.Define(stage, prim_path)
     for name, (color, mesh) in city_parts(cfg).items():
         geom = UsdGeom.Mesh.Define(stage, f"{prim_path}/{name}")
         geom.CreatePointsAttr(Vt.Vec3fArray.FromNumpy(np.asarray(mesh.vertices, dtype=np.float32)))
@@ -359,12 +368,10 @@ def spawn_city(prim_path: str, cfg: BucharestDistrictCfg, translation=None, orie
         geom.CreateFaceVertexIndicesAttr(Vt.IntArray(np.asarray(mesh.faces, dtype=np.int32).flatten().tolist()))
         geom.CreateSubdivisionSchemeAttr("none")
         geom.CreateDisplayColorAttr([Gf.Vec3f(*color)])
-    return prim.GetPrim()
+    return root.GetPrim()
 
 
 @configclass
 class BucharestDistrictCfg(SpawnerCfg):
     func: object = spawn_city
     seed: int = 1977
-    realistic: bool = True
-    """Texturi și copaci NVIDIA; False = culori simple (mai ușor pentru placa video)."""
