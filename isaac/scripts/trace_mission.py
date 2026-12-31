@@ -6,7 +6,7 @@ Cele patru moduri de deplasare (se aleg după spațiul liber de deasupra și din
   PATRU_LABE  (ciclu fix)  spațiu liber < 1.0 m (`--quad_below`): se oprește, coboară printr-o secvență fixă și merge
                            cu un ciclu calculat (`trace_isaac/quad_gait.py`), fără antrenament. Dacă se răstoarnă,
                            politica Crawl îl aduce înapoi în patru labe. `--quad politica` = varianta veche, doar Crawl.
-  RIDICARE    (StandUp)    după o cădere, dacă are loc să stea în picioare (≥ 1.45 m), sau când iese de sub
+  RIDICARE    (StandUp; din patru labe: traiectorie calculată) după o cădere, dacă are loc să stea în picioare (≥ 1.45 m), sau când iese de sub
                            plăci (cer liber 2 s). Dacă a căzut sub o placă, se „ridică” în patru labe
                            (politica Crawl știe să se întoarcă de pe spate pe burtă și să se ridice pe palme).
   GASIT                    la 1.3 m de victimă: se oprește.
@@ -101,6 +101,8 @@ FEET_SPLIT = 0.06  # [m] coboară doar când tălpile sunt aproape paralele (alt
 FEET_MAX = 5.0  # [s] cât așteaptă cel mult momentul acesta în fața plăcii
 TIP_CHEST, TIP_TIME = 0.4, 0.4  # ciclul: pieptul nu mai e spre sol de TIP_TIME s -> politica Crawl îl redresează
 UP_CHEST, UP_TIME = 0.85, 1.0  # redresat: din nou în patru labe de UP_TIME s -> reia ciclul
+RISE_STAND = 0.3  # [s] ridicarea calculată: drept atâta timp la final -> mersul preia echilibrul
+RISE_LATE = 1.5  # [s] s-a terminat traiectoria și tot nu e în picioare -> politica StandUp
 RISE_TIMEOUT = 5.0  # [s] dacă nu reușește să se ridice și tavanul e jos, revine în patru labe
 
 
@@ -202,6 +204,7 @@ def main():
             np.savez_compressed(quad_out, log=np.array(quad_log), names=np.array(robot.joint_names))
 
         quad_log = []  # toate datele din patru labe, pentru reproducerea căderilor în MuJoCo
+        rising = False  # ridicare pe traiectoria calculată (nu cu politica StandUp)
         quad_mode, t_tip = "politica", 0.0  # „ciclu” sau „politica” (redresare), doar în PATRU_LABE
 
         def quad_start():
@@ -213,9 +216,17 @@ def main():
             quad_mode, t_tip = "ciclu", 0.0
 
         def switch(new: str, why: str):
-            nonlocal state, t_state, t_open, t_stand, t_fall, t_bad, t_stop, t_stuck, t_low
+            nonlocal rising, state, t_state, t_open, t_stand, t_fall, t_bad, t_stop, t_stuck, t_low
             print(f"[TRACE] t={t:6.2f} s  {state} -> {new}  ({why})")
             events.append((t, new, why))
+            # din patru labe se ridică pe traiectoria calculată; după o cădere, cu politica StandUp
+            rising = new == "RIDICARE" and state == "PATRU_LABE" and args_cli.quad == "ciclu" and (
+                quad_mode == "ciclu" and not gait.settling and chest > 0.7 and h < 0.5
+            )
+            if rising:
+                gait.start_rise()
+            if new == "RIDICARE":
+                print(f"[TRACE] ridicare: {'traiectoria calculată' if rising else 'politica StandUp'}")
             if new == "PATRU_LABE" and args_cli.quad == "ciclu":
                 quad_start()
             state, t_state, t_open, t_stand, t_fall, t_bad, t_stop, t_stuck, t_low = new, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
@@ -260,7 +271,7 @@ def main():
                           f"piept_jos={chest:5.2f} liber={min(clear, 9.99):4.2f} v={speed:4.2f} cmd=({vx:4.2f},{wz:5.2f})")
 
                 # --- tranziții
-                if state != "GASIT" and dist < GOAL_RADIUS:
+                if state != "GASIT" and not rising and dist < GOAL_RADIUS:
                     switch("GASIT", f"victimă la {dist:.2f} m")
                 elif state in ("MERS", "GHEMUIT"):
                     t_fall = t_fall + dt if (h < FALL_HEIGHT or upright < 0.8) else 0.0
@@ -301,13 +312,19 @@ def main():
                     elif t_bad > BAD_TIME and clear >= CROUCH_BELOW:
                         switch("RIDICARE", f"răsturnat (piept_jos={chest:.2f}), are loc să se ridice")
                 elif state == "RIDICARE":
+                    g_b = robot.data.projected_gravity_b.torch[0]
+                    late = gait.t_rise > gait.rise_time + RISE_LATE
+                    if rising and (chest < -0.3 or abs(g_b[1].item()) > 0.7 or h < 0.2 or late):
+                        print(f"[TRACE] t={t:6.2f} s  ridicarea calculată a eșuat: continuă politica StandUp")
+                        events.append((t, "RIDICARE", "traiectoria a eșuat: politica StandUp"))
+                        rising = False
                     t_stand = t_stand + dt if (h > STAND_HEIGHT and upright > STAND_UPRIGHT) else 0.0
-                    if t_stand > STAND_TIME:
+                    if (gait.rise_done and t_stand > RISE_STAND) if rising else t_stand > STAND_TIME:
                         if clear < CRAWL_BELOW:
                             switch("PATRU_LABE", "în picioare, dar tavanul din față e jos")
                         else:
                             switch("MERS", "în picioare")
-                    elif clear < CROUCH_BELOW and t_state > RISE_TIMEOUT:
+                    elif not rising and clear < CROUCH_BELOW and t_state > RISE_TIMEOUT:
                         switch("PATRU_LABE", "nu are loc să se ridice")
 
                 # --- comenzi: țintă la 2 m în față pe axa coridorului, apoi victima
@@ -356,6 +373,12 @@ def main():
                         still = state == "GASIT"
                         q_ref = gait.step(dt, 0.0 if still else vx, 0.0 if still else wz)
                         policy = "ciclu"
+                if rising:
+                    q_ref = gait.rise_step(
+                        dt, robot.data.projected_gravity_b.torch[0].cpu().numpy(),
+                        robot.data.root_ang_vel_b.torch[0].cpu().numpy(),
+                    )
+                    policy = "ciclu"
                 if policy == "ciclu":
                     action = ((torch.as_tensor(q_ref, dtype=q_def.dtype, device=dev) - q_def) / act_scale).unsqueeze(0)
                 else:
@@ -370,9 +393,9 @@ def main():
                     action = (1.0 - w) * a_hold + w * action
                     t_blend += dt
                 a_last = action.clone()
-                if state == "PATRU_LABE":
+                if state == "PATRU_LABE" or rising:
                     quad_log.append(np.concatenate([
-                        [t, float(quad_mode == "ciclu"), gait.t, vx, wz], robot.data.root_pos_w.torch[0].cpu().numpy(),
+                        [t, 2.0 if rising else float(quad_mode == "ciclu"), gait.t_rise if rising else gait.t, vx, wz], robot.data.root_pos_w.torch[0].cpu().numpy(),
                         robot.data.root_quat_w.torch[0].cpu().numpy(), robot.data.root_lin_vel_w.torch[0].cpu().numpy(),
                         robot.data.root_ang_vel_w.torch[0].cpu().numpy(), robot.data.joint_pos.torch[0].cpu().numpy(),
                         robot.data.joint_vel.torch[0].cpu().numpy(), (q_def + act_scale * action[0]).cpu().numpy(),

@@ -3,7 +3,9 @@
 Mișcarea e gata calculată în `quad_gait.npz` (ținte de articulații), pe modelul G1 cu 37 de articulații, același
 ca în Isaac Lab. A fost optimizată în MuJoCo cu rigiditățile și cuplurile din `robots.py`:
   - coborârea: ghemuit adânc -> mâinile pe sol -> patru labe (~2.7 s, treceri line);
-  - mersul: ciclu „lateral” (picior stâng, mână stângă, picior drept, mână dreaptă), ~0.33 m/s, cu rotire ±0.4 rad/s.
+  - mersul: ciclu „lateral” (picior stâng, mână stângă, picior drept, mână dreaptă), ~0.33 m/s, cu rotire ±0.4 rad/s;
+  - ridicarea: își aduce picioarele sub el cu pași mici, mâinile rămân pe sol, apoi ghemuit și în picioare (~5 s),
+    cu echilibrare din glezne după înclinarea bazinului.
 
 Modulul folosește doar numpy, deci același cod rulează și în Isaac (`scripts/trace_mission.py`), și în MuJoCo.
 """
@@ -39,6 +41,11 @@ class QuadGait:
             (names.index(f"left_{j}"), names.index(f"right_{j}"))
             for j in ("hip_pitch_joint", "knee_joint", "ankle_pitch_joint")
         ]
+        # ridicarea: traiectorie la 50 Hz, înclinarea dorită a bazinului și câștigurile de echilibrare din glezne
+        self.rise, self.rise_pitch = z["rise"][:, order], z["rise_pitch"]
+        self.rise_squat, self.rise_gains = float(z["rise_squat"]), z["rise_gains"]
+        self.ankles = [(names.index(f"{s}_ankle_pitch_joint"), names.index(f"{s}_ankle_roll_joint")) for s in ("left", "right")]
+        self.t_rise = 0.0
         self.phase = self.v = self.w = 0.0
         self.seq, self.ends, self.t = [self.stance, self.stance], np.array([0.0, 1.0]), 1.0
         self.walk = 0.0  # 0 = stă în patru labe, 1 = ciclul de mers
@@ -94,3 +101,38 @@ class QuadGait:
             self.phase += dt / self.period
         self.last = (1 - self.walk) * self.stance + self.walk * self._lookup()
         return self.last
+
+    # --- ridicarea din patru labe
+    STOP, BLEND, RATE = 0.8, 0.3, 50.0  # [s] oprirea mersului, [s] trecerea spre traiectorie, [Hz]
+
+    def start_rise(self):
+        self.t_rise = 0.0
+
+    @property
+    def rise_time(self) -> float:
+        return self.STOP + (len(self.rise) - 1) / self.RATE
+
+    @property
+    def rise_done(self) -> bool:
+        return self.t_rise >= self.rise_time
+
+    def rise_step(self, dt: float, gravity_b, ang_vel_b) -> np.ndarray:
+        """Un pas de ridicare. `gravity_b` = direcția gravitației, `ang_vel_b` = viteza unghiulară, în cadrul bazinului."""
+        self.t_rise += dt
+        if self.t_rise <= self.STOP:
+            return self.step(dt, 0.0, 0.0)
+        t = self.t_rise - self.STOP
+        k = min(t * self.RATE, len(self.rise) - 1.0)
+        i = min(int(k), len(self.rise) - 2)
+        a = k - i
+        q = (1 - a) * self.rise[i] + a * self.rise[i + 1]
+        b = min(t / self.BLEND, 1.0)
+        q = (1 - b) * self.last + b * q
+        pitch = np.arctan2(gravity_b[0], -gravity_b[2]) - ((1 - a) * self.rise_pitch[i] + a * self.rise_pitch[i + 1])
+        roll = np.arctan2(-gravity_b[1], -gravity_b[2])
+        on = min(max((k - self.rise_squat) / self.RATE / 0.3, 0.0), 1.0)  # doar după ce ridică mâinile
+        kp, kd, kr, krd = self.rise_gains
+        for p, r in self.ankles:
+            q[p] += on * min(max(kp * pitch + kd * ang_vel_b[1], -1.2), 1.2)
+            q[r] += on * min(max(kr * roll + krd * ang_vel_b[0], -1.2), 1.2)
+        return q

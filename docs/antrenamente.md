@@ -845,6 +845,24 @@ tălpile să fie la cel mult 6 cm una față de alta (cel mult 5 s); redresarea 
 coborârii. Traseul complet din tabelul de sus dă acum 35 din 40, practic la fel. Misiunea salvează și un jurnal
 `*_patru_labe.npz`, cu care căderea poate fi reprodusă în MuJoCo.
 
+### M10. Trece pe sub placă în patru labe; ridicarea e recalculată
+
+Al doilea test în Isaac: robotul **trece pe sub placă în patru labe** (observat de operator, fără log). Rămâne ridicarea,
+care arată ciudat: politica StandUp a fost antrenată să se ridice după căderi, nu din patru labe.
+
+Ridicarea din patru labe e acum tot o traiectorie calculată (~6 s cu oprirea): picioarele vin sub el cu pași mici, cu
+mâinile pe sol, apoi ghemuit și în picioare, cu echilibrare din glezne. Rezultate în MuJoCo, pornind din mers, cu frecare
+0.6–1.0 și masă −4…+6 %:
+
+| Verificare | Rezultat |
+|---|---|
+| Ajunge în picioare | 80 din 80 |
+| Rămâne în picioare încă 2.5 s, fără altă politică | 60 din 60 |
+| Viteza bazinului la ridicare | vârf mediu 0.83 m/s, maxim 1.07–1.13 m/s |
+
+Netestat în MuJoCo: ridicarea pe moloz și preluarea de către MultiMode. Politica StandUp rămâne pentru căderi și ca
+rezervă dacă traiectoria eșuează.
+
 Limite: pe moloz des se răstoarnă; redresarea cu politica Crawl nu e inclusă în test; contactele din PhysX pot da alt
 rezultat. Testul din Isaac (M9) decide dacă rămâne așa sau dacă se antrenează o corecție peste ciclu.
 
