@@ -13,13 +13,15 @@ Cele patru moduri de deplasare (se aleg după spațiul liber de deasupra și din
 
 În cartier robotul NU știe unde sunt victimele și nici câte sunt. După ce iese în camerele de la parter, ascultă, caută cu
 camera termică și își face harta din adâncime (`trace_isaac/tasks/mission/search.py`): se apropie de fiecare sursă caldă și
-decide dacă e om. La final scrie raportul în logs/trace_mission/<data_ora>_raport.json.
+decide dacă e om. Vorbește cu victima, îi măsoară respirația, îi lasă pachetul sau lumina (`care.py`), apoi scrie raportul cu drumul
+și riscul clădirii în logs/trace_mission/<data_ora>_raport.html și .json. După raport intră salvatorii (`rescuers.py`).
 În dreapta ferestrei se vede camera de pe cap și, sub ea, imaginea termică (`--fara_pov` le oprește).
 
 Rulare (din C:\\dev\\IsaacLab):
     uv run --extra isaacsim python C:\\dev\\trace-humanoid\\isaac\\scripts\\trace_mission.py --viz kit physics=isaacsim_physx
   opțiuni: --scene coridor (scena simplă de test), --free_camera (cameră liberă),
-           --decor simplu (fără texturi și modele NVIDIA, mai ușor pentru placa video)
+           --decor simplu (fără texturi și modele NVIDIA, mai ușor pentru placa video),
+           --fara_sunet, --fara_salvatori
 
 La final, traseul (timp, mod, poziție, spațiu liber, comenzi) e salvat în logs/trace_mission/<data_ora>.csv.
 """
@@ -55,6 +57,8 @@ parser.add_argument(
 )
 parser.add_argument("--max_time", type=float, default=540.0, help="durata maximă a misiunii [s]")
 parser.add_argument("--fara_pov", action="store_true", help="fără fereastra cu camera robotului (mai ușor pentru placa video)")
+parser.add_argument("--fara_sunet", action="store_true", help="fără voce și sunete")
+parser.add_argument("--fara_salvatori", action="store_true", help="misiunea se oprește la raport, fără intrarea salvatorilor")
 add_launcher_args(parser)
 args_cli, hydra_overrides = parser.parse_known_args()
 
@@ -73,8 +77,11 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(
 import isaaclab.utils.math as math_utils  # noqa: E402
 from isaaclab_tasks.utils import parse_env_cfg  # noqa: E402
 
+from sar.mission.report import build as build_report  # noqa: E402
+from sar.mission.risk import RouteSurvey, assess  # noqa: E402
 from trace_isaac.quad_gait import QuadGait  # noqa: E402
 import trace_isaac.tasks  # noqa: E402, F401  (înregistrează TRACE-G1-Mission)
+from trace_isaac.tasks.mission.audio import Audio, place  # noqa: E402
 from trace_isaac.tasks.mission.viewer import MissionViewer  # noqa: E402
 from trace_isaac.tasks.multimode.mdp import ground_height  # noqa: E402
 
@@ -123,6 +130,55 @@ RISE_TIMEOUT = 5.0  # [s] dacă nu reușește să se ridice și tavanul e jos, r
 SEARCH_X = 0.9  # [m, în lume] de aici începe căutarea: robotul a trecut de placa joasă și e în prima cameră
 SENSE_DT = 0.5  # [s] între două cadre termice
 HEAD = (0.06, 0.0, 0.43)  # [m] camera, față de trunchi
+SURVEY_DT = 0.25  # [s] între două măsurători ale tavanului pentru evaluarea clădirii
+RADIO_WAIT = 3.0  # [s] de la raport până răspund salvatorii prin stație
+CREAK = (18.0, 40.0)  # [s] pauza dintre două trosnete ale clădirii
+
+
+class Body:
+    """Ce poate face robotul lângă victimă (vezi `care.py`): vorbește, lasă pachetul, se ghemuiește."""
+
+    def __init__(self, audio: Audio, sensors, drops, torso_id: int):
+        self.audio, self.sensors, self.drops, self.torso_id = audio, sensors, drops, torso_id
+        self.height = None
+        self.pose = (0.0, 0.0, 0.0)
+        self.falling: dict[str, float | None] = {}  # piesa lăsată -> momentul din simulare
+
+    def say(self, name: str, where=None) -> float:
+        """Întoarce durata replicii în timpul simulării; `where` = cine vorbește, dacă nu robotul."""
+        vol, pan = (1.0, 0.0) if where is None else place(where, self.pose, self.pose[2])
+        self.audio.say(name, vol, pan)
+        return self.audio.length(name) + 0.3
+
+    def sound(self, name: str, where, volume: float = 1.0):
+        vol, pan = place(where, self.pose, self.pose[2])
+        self.audio.play(name, volume * vol, pan)
+
+    def breath(self, rate: float, seconds: float, where, volume: float):
+        vol, pan = place(where, self.pose, self.pose[2])
+        self.audio.breathing(rate, seconds, volume * vol, pan)
+
+    def release(self, what: str, xy, heading: float):
+        self.audio.play("zavor")
+        if self.drops is not None:
+            try:
+                self.drops.release(what, self.torso_id, heading)
+                self.falling[what] = None
+            except Exception as e:  # noqa: BLE001  (misiunea continuă și fără piesa lăsată)
+                print(f"[TRACE] nu am putut lăsa: {what} ({type(e).__name__}: {e})")
+
+    def settle(self, t: float):
+        """După ce piesa lăsată s-a oprit, camera robotului o vede ca pe orice obstacol."""
+        from trace_isaac.tasks.mission.uniform import Drops  # noqa: PLC0415
+
+        for what, since in list(self.falling.items()):
+            if since is None:
+                self.falling[what] = t
+            elif t - since > 1.5:
+                del self.falling[what]
+                p = self.drops.position(what)
+                self.sensors.add_box(Drops.ITEMS[what][2], p)
+                print(f"[TRACE] t={t:6.2f} s  {what} pe jos la ({p[0]:.2f}, {p[1]:.2f}, {p[2]:.2f})")
 
 
 def clearance_ahead(viewer, x: float, y: float, direction: float, reach: float = 1.6) -> float:
@@ -206,7 +262,7 @@ def main():
         obs, _ = env.reset()
         viewer = MissionViewer(env, *scene_meshes(args_cli.scene), follow=not args_cli.free_camera,
                                site_cfg=site_cfg, city_cfg=env_cfg.scene.city.spawn if site_cfg else None,
-                               pov=not args_cli.fara_pov, thermal=search)
+                               pov=not args_cli.fara_pov, thermal=search, rescuers=not args_cli.fara_salvatori)
         for name, pol in policies.items():  # verificare de dimensiuni înainte de start
             try:
                 with torch.inference_mode():
@@ -228,12 +284,23 @@ def main():
         origin = env.scene.env_origins[0]
         goal = origin + torch.tensor(env_cfg.victim_offset, device=dev)
         corridor_y = origin[1].item()
-        sensors = brain = None
+        sensors = brain = survey = drops = body = None
+        audio = Audio(enabled=not args_cli.fara_sunet and not args_cli.no_real_time)
+        height_cmd = env.command_manager.get_term("base_height")
+        h_nominal = height_cmd.cfg.nominal_height
         if search:
             from trace_isaac.tasks.mission.mission_env_cfg import SITE as SITE_CFG
-            from trace_isaac.tasks.mission.search import SearchBrain, SensorHead
+            from trace_isaac.tasks.mission.search import FAR, SearchBrain, SensorHead
 
             sensors = SensorHead(SITE_CFG)
+            survey = RouteSurvey(sensors.dome, FAR)
+            try:
+                from trace_isaac.tasks.mission.uniform import Drops  # noqa: PLC0415
+
+                drops = Drops(env, viewer.stage)
+            except Exception as e:  # noqa: BLE001  (fără pachet misiunea continuă)
+                print(f"[TRACE] pachetul de ajutor nu e disponibil ({type(e).__name__}: {e})")
+            body = Body(audio, sensors, drops, torso_id)
             # singurul lucru știut dinainte: intrarea. Până la căutare merge pe axa ei, cu ținta în prima cameră
             goal = torch.tensor([SEARCH_X + 1.3, corridor_y, 0.0], device=dev)
         dt = env.step_dt
@@ -278,6 +345,48 @@ def main():
             return x, corridor_y if x < goal[0].item() else goal[1].item()
 
         t_sense, t_turn, yaw_turn = -9.0, 0.0, 0.0
+        t_survey, t_report, t_creak, route = -9.0, None, 30.0, []
+        radio, arrived, rescued = False, False, False
+        foot_low = [True, True]
+        rng = np.random.default_rng()
+
+        def ambient():
+            """Sunetele de fond: vântul în curte, trosnete rare în clădire, pașii robotului."""
+            nonlocal t_creak
+            for k, i in enumerate(feet_id):  # o talpă care coboară la sol = un pas
+                low = robot.data.body_pos_w.torch[0, i, 2].item() < (0.055 if foot_low[k] else 0.045)
+                if low and not foot_low[k] and speed > 0.08:
+                    audio.play("pas", 0.16, 0.25 if k else -0.25)
+                foot_low[k] = low
+            if t > t_creak and px > 7.0:
+                t_creak = t + rng.uniform(*CREAK)
+                audio.play(f"trosnet_{rng.integers(1, 3)}", rng.uniform(0.10, 0.22), rng.uniform(-0.8, 0.8))
+
+        def make_report():
+            """Raportul pentru salvatori: starea victimelor, drumul și riscul pe zone. JSON și pagină HTML."""
+            found = brain.report()
+            risk = assess(survey.zones(brain.doorways()), brain.stability)
+            exits = brain.rescue_paths(brain.entry, pose)
+            print("[TRACE] raport pentru salvatori (x, y în metri, față de centrul blocului):")
+            for r in found:
+                more = ""
+                if r["tip"].startswith("victima"):
+                    more = f"  {(r.get('prioritate') or '?').upper()}: {r.get('motiv', '')}"
+                print(f"   {r['tip']:12s} ({r['x']:5.2f}, {r['y']:5.2f})  {r['temperatura']:4.1f} °C{more}")
+            print(f"[TRACE] riscul pentru salvatori: {risk['risc_general'].upper()}")
+            for i, z in enumerate(risk["zone"], 1):
+                size = "" if z["inaltime"] is None else f", {z['inaltime']:.2f} m înălțime"
+                print(f"   zona {i} {z['nume']}{size}: {z['risc']}" + (f" ({'; '.join(z['motive'])})" if z["motive"] else ""))
+            print(f"   {risk['nota']}")
+            base = out[:-4] + "_raport"
+            with open(base + ".json", "w", encoding="utf-8") as f:
+                json.dump({"surse": found, "evaluare": risk, "drumuri": [
+                    {"victima": e["victima"], "prioritate": e["prioritate"], "drum": np.round(e["drum"], 2).tolist()} for e in exits]},
+                    f, ensure_ascii=False, indent=1, default=float)
+            with open(base + ".html", "w", encoding="utf-8") as f:
+                f.write(build_report(datetime.now().strftime("%d.%m.%Y, %H:%M"), risk, found, route, brain.grid(), exits, t))
+            print(f"[TRACE] raport salvat în {base}.html (se deschide în browser)")
+            return exits
 
         def switch(new: str, why: str):
             nonlocal rising, state, t_state, t_open, t_stand, t_fall, t_bad, t_stop, t_stuck, t_low
@@ -293,8 +402,15 @@ def main():
                 print(f"[TRACE] ridicare: {'traiectoria calculată' if rising else 'politica StandUp'}")
             if new == "PATRU_LABE" and args_cli.quad == "ciclu":
                 quad_start()
+            if new == "PATRU_LABE" and search and state != "RIDICARE":
+                audio.say("r_cobor")
             state, t_state, t_open, t_stand, t_fall, t_bad, t_stop, t_stuck, t_low = new, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
 
+        if search:
+            audio.play("vant", 0.22, loop=True)
+            audio.play("sirena", 0.10, -0.6)
+            audio.say("r_start")
+        windy = search
         wall0 = time.time()
         with torch.inference_mode():
             while env.sim.is_running() and t < args_cli.max_time:
@@ -333,6 +449,10 @@ def main():
                         viewer.robot_view.show_thermal(frame["img"])
                     if brain is not None and state == "MERS" and not brain.done:
                         brain.see(frame, pose, t)
+                if survey is not None and t_report is None and t - t_survey >= SURVEY_DT - 1e-6:
+                    t_survey = t
+                    survey.add(head, sensors.overhead(head))
+                    route.append(pose[:2])
                 # pieptul (axa x a trunchiului) spre sol: ~1 în patru labe, ~0 în picioare sau șezând, <0 pe spate
                 chest = -math_utils.quat_apply(
                     robot.data.body_quat_w.torch[0, torso_id], torch.tensor([1.0, 0.0, 0.0], device=dev)
@@ -350,18 +470,14 @@ def main():
                 # --- tranziții
                 if search and brain is None and state == "MERS" and pose[0] > SEARCH_X:
                     brain = SearchBrain((0.2, SITE_CFG.room2_x[1] + 0.1),
-                                        (-SITE_CFG.room_half_width - 0.1, SITE_CFG.room_half_width + 0.1), tell)
+                                        (-SITE_CFG.room_half_width - 0.1, SITE_CFG.room_half_width + 0.1), tell,
+                                        sensors, body)
                     tell("am ajuns în camere; ascult")
                 if search and brain is not None and brain.done and state == "MERS":
-                    found = brain.report()
-                    switch("GASIT", f"{sum(r['tip'].startswith('victima') for r in found)} victime găsite")
-                    print("[TRACE] raport pentru salvatori (x, y în metri, față de centrul blocului):")
-                    for r in found:
-                        print(f"   {r['tip']:12s} ({r['x']:5.2f}, {r['y']:5.2f})  {r['temperatura']:4.1f} °C"
-                              + (f"  {'răspunde' if r['raspunde'] else 'nu răspunde'}" if r["tip"].startswith("victima") else ""))
-                    with open(out[:-4] + "_raport.json", "w", encoding="utf-8") as f:
-                        json.dump(found, f, ensure_ascii=False, indent=1)
-                    print(f"[TRACE] raport salvat în {out[:-4]}_raport.json; poți închide fereastra")
+                    switch("GASIT", f"{sum(r['tip'].startswith('victima') for r in brain.report())} victime găsite")
+                    exits = make_report()
+                    t_report = t + body.say("r_raport")
+                    tell("raport trimis; aștept salvatorii" if viewer.rescuers is not None else "raport trimis")
                 elif not search and state != "GASIT" and not rising and dist < GOAL_RADIUS:
                     switch("GASIT", f"victimă la {dist:.2f} m")
                 elif state in ("MERS", "GHEMUIT"):
@@ -418,6 +534,32 @@ def main():
                     elif not rising and clear < CROUCH_BELOW and t_state > RISE_TIMEOUT:
                         switch("PATRU_LABE", "nu are loc să se ridice")
 
+                # --- sunete, pachetul lăsat, salvatorii
+                if body is not None:
+                    body.pose = pose
+                    body.settle(t)
+                    if drops is not None:
+                        drops.update(t)
+                    ambient()
+                    if windy and px > 8.0:  # sub plăci vântul nu se mai aude
+                        windy = False
+                        audio.stop("vant")
+                if t_report is not None and viewer.rescuers is not None:
+                    if not radio and t > t_report + RADIO_WAIT:
+                        radio = True
+                        body.say("s_receptionat")
+                        tell("salvatorii au primit raportul: montează popii și intră")
+                        viewer.rescuers.start(exits)
+                    men = viewer.rescuers.men
+                    viewer.rescuers.update(dt)
+                    if men and not arrived and men[0].xy[0] > SEARCH_X:
+                        arrived = True
+                        body.sound("pasi_salvatori", men[0].xy)
+                    if viewer.rescuers.done and not rescued:
+                        rescued = True
+                        body.say("s_ajuns", men[0].xy)
+                        tell("salvatorii sunt lângă victime; misiune îndeplinită, poți închide fereastra")
+
                 # --- comenzi: țintă la 2 m în față pe axa coridorului, apoi victima
                 tx, ty = aim(pos)
                 err = wrap(math.atan2(ty - pos[1].item(), tx - pos[0].item()) - heading)
@@ -445,6 +587,8 @@ def main():
                 else:
                     vx, wz = 0.0, 0.0
                 vel_cmd.set(vx, 0.0, wz)
+                crouch = body is not None and body.height is not None and state == "MERS"
+                height_cmd.h_sampled[:] = body.height if crouch else h_nominal
 
                 policy = {"MERS": "multimode", "GHEMUIT": "multimode", "GASIT": "multimode",
                           "PATRU_LABE": "crawl", "RIDICARE": "standup"}[state]
@@ -529,6 +673,7 @@ def main():
             print(f"   t={te:6.2f} s  {st:9s} {why}")
         print(f"[TRACE] traseu salvat în {out}")
         print(f"[TRACE] zonele scenei (x față de start): {env_cfg.zones}")
+        audio.close()
         viewer.close()
         env.close()
 

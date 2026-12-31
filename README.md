@@ -168,6 +168,8 @@ moloz în jur și 80 de bucăți mici împrăștiate, inclusiv pe traseu:
 
 În camere sunt **două victime** (una conștientă, care bate în moloz, și una inconștientă) și un **calorifer cald**, ca sursă
 falsă. Robotul nu știe unde sunt: ascultă, își face harta din adâncime, verifică fiecare sursă caldă și scrie un raport.
+Vorbește cu victimele, le măsoară respirația, le lasă un pachet de ajutor sau o lumină, apoi trimite salvatorilor drumul și riscul
+clădirii pe zone. Abia după raport intră salvatorii. (Partea aceasta e verificată în afara Isaac; vezi M14 în `docs/antrenamente.md`.)
 
 **Camera** din simulare urmărește robotul din spate, din lateral sau de sus. Coboară singură sub plăci,
 poate arăta blocul în secțiune și are o lanternă (tastele `C`, `1`, `2`, `3`, `V`, `L`).

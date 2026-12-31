@@ -134,3 +134,32 @@ def triangulate(observations: list[tuple[np.ndarray, float]]):
         return None, float("inf")
     res = np.sqrt(np.mean([np.sum((proj @ (x - p)) ** 2) for proj, p, _ in projs]))
     return x, float(res)
+
+
+# ---------------------------------------------------------------- răspunsul victimei: „bateți de două ori”
+def knock_reply(times, fs: int, duration: float, snr_db: float, rng) -> np.ndarray:
+    """Un microfon: câte o bătaie (impuls amortizat) la fiecare moment din `times`, plus zgomot de fond."""
+    n = int(fs * duration)
+    sig, t = np.zeros(n), np.arange(int(0.12 * fs)) / fs
+    hit = np.exp(-t / 0.018) * (np.sin(2 * np.pi * 420 * t) + 0.6 * np.sin(2 * np.pi * 1150 * t))
+    for tk in times:
+        i = int(tk * fs)
+        m = min(len(hit), n - i)
+        if m > 0:
+            sig[i:i + m] += rng.uniform(0.8, 1.0) * hit[:m]
+    return sig + rng.normal(0, 0.5 * 10 ** (-snr_db / 20), n)
+
+
+def count_knocks(sig: np.ndarray, fs: int, k: float = 6.0, dead_time: float = 0.12) -> int:
+    """Câte bătăi se aud: vârfuri ale energiei pe ferestre de 10 ms, peste fondul estimat cu mediana."""
+    w = int(0.01 * fs)
+    e = np.sqrt(np.mean(sig[: len(sig) // w * w].reshape(-1, w) ** 2, 1))
+    med = np.median(e)
+    thr = med + k * 1.4826 * np.median(np.abs(e - med)) + 0.5 * med
+    n, last = 0, -1.0
+    for i in np.flatnonzero(e > thr):
+        t = i * w / fs
+        if t - last > dead_time:
+            n += 1
+        last = t
+    return n

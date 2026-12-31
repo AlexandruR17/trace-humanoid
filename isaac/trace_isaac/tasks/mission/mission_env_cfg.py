@@ -32,6 +32,7 @@ from . import mdp as ms_mdp
 from .building import CollapsedBuildingTerrainCfg
 from .city import BucharestDistrictCfg
 from .site import CollapsedBlockSiteCfg
+from .uniform import KIT_MASS, KIT_SIZE, LIGHT_H, LIGHT_MASS, LIGHT_R, spawn_dressed_g1
 
 
 def _generator(sub_terrain) -> TerrainGeneratorCfg:
@@ -68,6 +69,15 @@ def _victim(name: str) -> RigidObjectCfg:
     )
 
 
+def _load(name: str, shape, mass: float) -> RigidObjectCfg:
+    """O piesă din pachetul de ajutor: așteaptă în curte până când robotul o lasă lângă victimă (`uniform.Drops`)."""
+    shape.rigid_props = sim_utils.RigidBodyPropertiesCfg(max_depenetration_velocity=1.0)
+    shape.mass_props = sim_utils.MassPropertiesCfg(mass=mass)
+    shape.collision_props = sim_utils.CollisionPropertiesCfg()
+    shape.visual_material = sim_utils.PreviewSurfaceCfg(diffuse_color=(0.9, 0.26, 0.02))
+    return RigidObjectCfg(prim_path=f"{{ENV_REGEX_NS}}/{name}", spawn=shape)
+
+
 @configclass
 class MissionSceneCfg(TraceSceneCfg):
     victim = _victim("Victim")
@@ -76,6 +86,8 @@ class MissionSceneCfg(TraceSceneCfg):
 @configclass
 class DistrictSceneCfg(MissionSceneCfg):
     victim2 = _victim("Victim2")
+    kit = _load("Kit", sim_utils.CuboidCfg(size=KIT_SIZE), KIT_MASS)
+    beacon = _load("Beacon", sim_utils.CylinderCfg(radius=LIGHT_R, height=LIGHT_H), LIGHT_MASS)
     city = AssetBaseCfg(prim_path="/World/City", spawn=BucharestDistrictCfg())
 
 
@@ -165,6 +177,18 @@ class TraceG1MissionEnvCfg(TraceG1MultiModeEnvCfg):
                     "asset_cfg": SceneEntityCfg("victim2"),
                 },
             )
+
+            # pachetul: în curte, departe de drum; robotul îl duce ca masă în plus pe trunchi, până când îl lasă
+            for i, name in enumerate(("kit", "beacon")):
+                setattr(self.events, f"place_{name}", EventTerm(
+                    func=ms_mdp.place_relative_to_origin, mode="reset",
+                    params={"offset": (-3.0, 9.0 + i, 0.08), "asset_cfg": SceneEntityCfg(name)}))
+            self.events.kit_mass = EventTerm(
+                func=mdp.randomize_rigid_body_mass, mode="startup",
+                params={"asset_cfg": SceneEntityCfg("robot", body_names="torso_link"), "operation": "add",
+                        "mass_distribution_params": (KIT_MASS + LIGHT_MASS, KIT_MASS + LIGHT_MASS)})
+            self.scene.robot.spawn = copy.deepcopy(self.scene.robot.spawn)  # nu și pentru celelalte medii
+            self.scene.robot.spawn.func = spawn_dressed_g1
 
         # camera urmărește robotul (din spate-stânga, ușor de sus)
         self.viewer = ViewerCfg(eye=(-3.0, 2.5, 2.0), lookat=(1.0, 0.0, 0.3), origin_type="asset_root", asset_name="robot")

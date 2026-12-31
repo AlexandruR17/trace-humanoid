@@ -50,7 +50,7 @@ def _write_mesh(stage, path: str, mesh: trimesh.Trimesh, color):
 class MissionViewer:
     def __init__(self, env, meshes_world: list[trimesh.Trimesh], floor_size: tuple[float, float],
                  follow: bool = True, cut_y: float = -1.55, cut_z: float = 0.6, site_cfg=None, city_cfg=None,
-                 pov: bool = True, thermal: bool = False):
+                 pov: bool = True, thermal: bool = False, rescuers: bool = True):
         import carb  # noqa: PLC0415
         import omni.appwindow  # noqa: PLC0415
         from pxr import Gf, Sdf, UsdGeom, UsdLux  # noqa: PLC0415
@@ -63,7 +63,7 @@ class MissionViewer:
         self.lamp_on = True
         self.cut = False
         self._Gf, self._UsdGeom = Gf, UsdGeom
-        stage = get_current_stage()
+        stage = self.stage = get_current_stage()
 
         # cutii aproximative pentru „cât e plafonul deasupra punctului (x, y)”
         b = np.array([m.bounds.flatten() for m in meshes_world])
@@ -101,6 +101,20 @@ class MissionViewer:
             if str(prim.GetPath()).startswith("/World/ground") and prim.IsA(UsdGeom.Mesh):
                 UsdGeom.Imageable(prim).MakeInvisible()
         self._apply_cut()
+
+        # --- salvatorii care vor intra după raport (doar cu decorul realist)
+        self.rescuers = None
+        if rescuers and site_cfg is not None and self.cut_prim is None:
+            from isaaclab.utils.assets import retrieve_file_path  # noqa: PLC0415
+
+            from .rescuers import ROOT, Rescuers  # noqa: PLC0415
+            from .visuals import assets_root  # noqa: PLC0415
+
+            try:
+                self.rescuers = Rescuers(stage, assets_root(), retrieve_file_path)
+            except Exception as e:  # noqa: BLE001
+                print(f"[TRACE] salvatorii nu s-au putut încărca ({type(e).__name__}: {e}); misiunea se oprește la raport")
+                stage.RemovePrim(ROOT)
 
         # --- lanterna robotului
         self.lamp = UsdLux.SphereLight.Define(stage, "/World/TraceVisual/lanterna")

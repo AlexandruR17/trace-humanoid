@@ -383,7 +383,8 @@ def make_material(stage, path: str, spec: dict, root: str, preview: bool = False
 
     if tex:
         asset("diffuse_texture", tex["base"], "sRGB")
-        asset("normalmap_texture", tex["normal"], "raw")
+        if "normal" in tex:
+            asset("normalmap_texture", tex["normal"], "raw")
         sh.CreateInput("diffuse_tint", T.Color3f).Set(Gf.Vec3f(*spec.get("tint", (1.0, 1.0, 1.0))))
         if "orm" in tex:
             asset("ORM_texture", tex["orm"], "raw")

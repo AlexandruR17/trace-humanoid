@@ -144,7 +144,17 @@ Robotul știe doar unde e intrarea. Ajuns în camere, face singur restul:
    imaginea termică (96×64, praf, zgomot). Zidurile ascund ce e în spatele lor;
 3. **își face harta** (celule de 10 cm) și merge spre sursele calde neverificate, apoi spre marginea zonei văzute;
 4. **decide** de la cel mult ~2.3 m: 28–38 °C = om, altfel sursă falsă. Dacă bătăile vin din direcția lui, „răspunde”;
-5. **scrie raportul** în `logs\trace_mission\<data_ora>_raport.json`.
+5. **ajută victima**: o întreabă dacă aude, numără bătăile, îi măsoară respirația și îi dă o prioritate (galben sau roșu);
+   celei conștiente îi lasă pachetul de pe spate, celeilalte o lumină care clipește;
+6. **trimite raportul** în `logs\trace_mission\<data_ora>_raport.html` (se deschide în browser) și `.json`: victimele în ordinea
+   evacuării, drumul și riscul clădirii pe zone, cu măsuri pentru salvatori;
+7. **salvatorii intră**: montează popi sub plăci și merg pe drumul trimis, întâi la victima cu prioritate roșie.
+
+Robotul poartă o vestă și o cască în culorile IGSU (costum de proiect, fără emblema oficială). Vocea și sunetele se redau pe
+Windows, doar în timp real; sursele lor sunt în `trace_isaac\assets\sunete\SURSE.md`. Opțiuni: `--fara_sunet`,
+`--fara_salvatori`. Salvatorii apar doar cu decorul realist.
+
+Răspunsul victimei, respirația și distanțele sunt simulate; evaluarea riscului e orientativă și nu înlocuiește un expert.
 
 Limite: poziția robotului vine din simulare (nu există SLAM), camera termică vede geometria simplă a scenei, nu decorul, iar
 fiecare om e aproximat cu câteva cutii la temperatura pielii și a hainelor.

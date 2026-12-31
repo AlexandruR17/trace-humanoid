@@ -19,7 +19,8 @@ from scipy.ndimage import distance_transform_edt, label
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import dijkstra
 
-from sar.perception.acoustic import bearing_world, simulate_array
+from sar.perception.acoustic import bearing_world, knock_reply, simulate_array
+from sar.perception.breathing import ChestModel
 from sar.perception.thermal_camera import ThermalCamera, ThermalCameraConfig, detect_hot_blobs
 
 AIR = 12.0  # [°C] în clădire
@@ -27,6 +28,9 @@ SKIN, CLOTHES, RADIATOR = 33.5, 27.0, 48.0
 HFOV, VFOV, PITCH = math.radians(87), math.radians(58), math.radians(18)  # ca RealSense D435, înclinată în jos
 FAR = 9.0  # [m]
 DUST, DUST_EST = 0.12, 0.10  # atenuarea prin praf [1/m]: cea reală și cea presupusă de robot
+# starea adevărată a victimelor; o citește doar simularea senzorilor
+VITALS = [dict(conscious=True, chest=ChestModel(rate=22.0, amplitude=0.005)),
+          dict(conscious=False, chest=ChestModel(rate=10.0, amplitude=0.002))]
 TAGS = {"concret": 12.0, "mobilier": 12.8, "piele": SKIN, "haine": CLOTHES, "calorifer": RADIATOR}
 
 
@@ -67,6 +71,9 @@ class SensorHead:
         self.c, self.r, self.half = (np.array([p[i] for p in parts]) for i in range(3))
         self.temp = np.array([TAGS[t] + (self.rng.normal(0, 0.4) if t != "calorifer" else 0) for t, _ in items])
         self.radius = np.linalg.norm(self.half, axis=1)
+        self.victims = [np.array(p[:2]) for p in (cfg.victim_pos, cfg.victim2_pos)]
+        az, el = np.meshgrid(np.radians(np.arange(0, 360, 15)), np.radians([0, 6, 25, 40, 55, 70, 82, 90]))
+        self.dome = np.stack([np.cos(el) * np.cos(az), np.cos(el) * np.sin(az), np.sin(el)], -1).reshape(-1, 3)
         self.source = np.array([cfg.victim_pos[0] - 0.7, cfg.victim_pos[1], 0.2])  # victima 1 bate în moloz
         self.thermal = ThermalCamera(ThermalCameraConfig(out_width=width, out_height=height, air_temp=AIR,
                                                          dust_extinction=DUST, t_range=(8.0, 38.0)), seed)
@@ -107,6 +114,55 @@ class SensorHead:
         return {"points": (o + d * t[:, None]).reshape(*shape, 3), "range": t.reshape(shape), "temps": temps, "img": img,
                 "origin": o}
 
+    # --- lângă victimă și în sus (vezi `care.py` și `sar/mission/risk.py`)
+    def add_box(self, size, center, yaw: float = 0.0):
+        """Un obiect nou în scenă (pachetul lăsat): de acum îl vede și camera."""
+        c, s = math.cos(yaw), math.sin(yaw)
+        self.c = np.vstack([self.c, center])
+        self.r = np.concatenate([self.r, [[[c, s, 0], [-s, c, 0], [0, 0, 1]]]])
+        self.half = np.vstack([self.half, np.asarray(size) / 2])
+        self.temp = np.append(self.temp, AIR)
+        self.radius = np.append(self.radius, np.linalg.norm(np.asarray(size) / 2))
+
+    def _facing(self, pos, yaw: float) -> int | None:
+        """Victima din fața robotului, la cel mult 2.5 m."""
+        d = [np.linalg.norm(v - pos[:2]) for v in self.victims]
+        i = int(np.argmin(d))
+        look = math.atan2(*(self.victims[i] - pos[:2])[::-1])
+        return i if d[i] < 2.5 and abs(wrap(look - yaw)) < math.radians(60) else None
+
+    def reply(self, pos, yaw: float, body, seconds: float) -> tuple[np.ndarray, int]:
+        """Ce aude microfonul după întrebare: o victimă conștientă bate de două ori."""
+        fs, i = 16000, self._facing(pos, yaw)
+        self.spoken_to = i
+        times = []
+        if i is not None and VITALS[i]["conscious"]:
+            times = [0.6, 1.02]
+            body.sound("bataie_2", self.victims[i], 0.6)
+        return knock_reply(times, fs, seconds, 14.0, self.rng), fs
+
+    def speak(self, body) -> float:
+        """Victima conștientă și vorbește; robotul doar transmite vocea, nu o înțelege."""
+        return body.say("v_ajutor", self.victims[self.spoken_to]) if self.spoken_to is not None else 0.0
+
+    def chest(self, pos, where, t: float) -> tuple[float, float] | None:
+        """Abaterile distanțelor până la piept și până la podeaua de lângă el [m]; None dacă pieptul nu se vede."""
+        i = int(np.argmin([np.linalg.norm(v - where) for v in self.victims]))
+        o = np.asarray(pos, float)
+        d = np.array([self.victims[i][0] - 0.35, self.victims[i][1], 0.24]) - o
+        far = float(np.linalg.norm(d))
+        hit, _ = self._cast(o, d[None] / far, FAR)
+        return VITALS[i]["chest"].sample(t, self.rng) if far < 3.0 and hit[0] > far - 0.12 else None
+
+    def breath_sound(self, body, where, seconds: float):
+        i = int(np.argmin([np.linalg.norm(v - where) for v in self.victims]))
+        body.breath(VITALS[i]["chest"].rate, seconds, self.victims[i], 0.5 if VITALS[i]["conscious"] else 0.25)
+
+    def overhead(self, pos) -> np.ndarray:
+        """Lidarul: distanțele pe razele `dome` (orizontale și în sus), cu 1 cm zgomot; FAR = cer liber."""
+        t, _ = self._cast(np.asarray(pos, float), self.dome, FAR)
+        return np.where(t < FAR, t + self.rng.normal(0, 0.01, len(t)), FAR)
+
     def listen(self, pos, yaw: float) -> tuple[float, float] | None:
         """(direcția sunetului în lume, raport semnal/zgomot dB), sau None dacă nu se aude nimic."""
         o = np.asarray(pos, float)
@@ -143,7 +199,11 @@ BUDGET = 240.0  # [s] cel mult atât durează căutarea
 class SearchBrain:
     """Primește poziția și cadrele senzorilor; întoarce viteza cerută. Unitatea de timp e timpul simulării."""
 
-    def __init__(self, x_range: tuple[float, float], y_range: tuple[float, float], log=print):
+    def __init__(self, x_range: tuple[float, float], y_range: tuple[float, float], log=print,
+                 sensors=None, body=None):
+        self.sensors, self.body = sensors, body  # fără ele doar caută, nu se oprește să ajute
+        self.care = None
+        self.stability: list[dict] = []  # cât s-a mișcat tavanul cât timp robotul a stat pe loc
         self.x0, self.y0 = x_range[0], y_range[0]
         self.shape = (int(round((x_range[1] - x_range[0]) / RES)), int(round((y_range[1] - y_range[0]) / RES)))
         self.hits = np.zeros(self.shape, int)  # voturi: + ocupat, − liber
@@ -158,6 +218,7 @@ class SearchBrain:
         self.samples: list[float] = []
         self.samples_ok, self.t_still = False, 0.0  # în VERIFICA: e cu fața spre sursă, de la momentul t_still
         self.done, self.t0, self.t_plan = False, None, -9.0
+        self.wait = 0.0
         self.unreachable: list[np.ndarray] = []
         self.best_d, self.t_progress = math.inf, 0.0
 
@@ -293,11 +354,14 @@ class SearchBrain:
         x, y, yaw = pose
         if self.t0 is None:
             self.t0 = self.t_phase = t
+            self.entry = np.array(pose[:2], float)  # pe aici vor intra și salvatorii
         xy, dt = np.array([x, y]), t - self.t_phase
         if self.done:
             return 0.0, 0.0
         if self.phase == "ASCULTA":  # la intrarea în cameră: pe loc, în liniște
-            if dt > LISTEN_TIME:
+            if self.body is not None and dt == 0.0:
+                self.wait = self.body.say("r_asculta")
+            if dt > LISTEN_TIME + self.wait:
                 heard = hear()
                 if heard:
                     self.sound, self.sound_from = heard[0], xy
@@ -318,6 +382,26 @@ class SearchBrain:
                 return 0.0, 0.0
             self._decide(tr, xy, yaw, t, hear)
             self._go("CAUTA", t)
+            if self.body is not None and tr["state"] == "victima":
+                from .care import Care  # noqa: PLC0415
+
+                self.care = Care(self, tr, self.sensors, self.body, t)
+                self._go("AJUTOR", t)
+            elif self.body is not None and tr["state"] == "respins":
+                self.body.say("r_fals")
+            return 0.0, 0.0
+        if self.phase == "RETRAGERE":
+            self.path = self.park
+            if dt > 30.0 or np.linalg.norm(self.park[-1] - xy) < 0.2:
+                self.path, self.done = np.zeros((0, 2)), True
+                return 0.0, 0.0
+            return self._follow(xy, yaw)
+        if self.phase == "AJUTOR":
+            if self.care.phase != "GATA":
+                return self.care.step(pose, t)
+            self.t0 += t - self.care.t_start  # timpul de ajutor nu se scade din timpul de căutare
+            self.path, self.target, self.t_plan = np.zeros((0, 2)), None, -9.0
+            self._go("CAUTA", t)
             return 0.0, 0.0
 
         # --- CAUTA: replanifică o dată pe secundă, apoi urmează drumul
@@ -325,8 +409,12 @@ class SearchBrain:
             self.t_plan = t
             if t - self.t0 > BUDGET or not self.plan(pose, t):
                 why = "timpul de căutare s-a terminat" if t - self.t0 > BUDGET else "nu mai e nimic de văzut"
-                self.done = True
                 self.log(f"căutare încheiată: {why}")
+                self.park = self.parking(xy, self.entry) if self.body is not None else np.zeros((0, 2))
+                self.done = not len(self.park)
+                if not self.done:
+                    self.log("mă dau la o parte din drumul salvatorilor")
+                    self._go("RETRAGERE", t)
                 return 0.0, 0.0
         if self.current is not None:
             d = np.linalg.norm(self.current["pos"] - xy)
@@ -365,6 +453,75 @@ class SearchBrain:
             return self.path[min(len(self.path) - 1, int(np.argmin(d)) + 8)]
         return np.asarray(xy, float)
 
+    # --- pentru salvatori
+    def rescue_paths(self, start, robot=None) -> list[dict]:
+        """Drumurile de la intrarea în camere până lângă fiecare victimă, pe harta văzută de robot. `robot` = unde stă
+        el acum (e ocolit). Listă de {victima, prioritate, drum}, întâi roșu; `drum` gol = nu se poate trece."""
+        hits = self.hits
+        if robot is not None:
+            ii, jj = np.indices(self.shape)
+            body = np.hypot(self.x0 + (ii + 0.5) * RES - robot[0], self.y0 + (jj + 0.5) * RES - robot[1]) < 0.3
+            self.hits = np.where(body, 8, hits)
+        try:
+            dist, pred, _ = self._costs(start)
+        finally:
+            self.hits = hits
+        out = []
+        for tr in self.tracks:
+            if tr["state"] != "victima":
+                continue
+            ii, jj = np.indices(self.shape)
+            r = np.hypot(self.x0 + (ii + 0.5) * RES - tr["pos"][0], self.y0 + (jj + 0.5) * RES - tr["pos"][1])
+            score = np.where((r > 0.6) & (r < 1.5) & (hits < 0), dist + 6.0 * np.abs(r - 0.9), np.inf)
+            k = np.unravel_index(np.argmin(score), self.shape)
+            path = self._path(pred, k, self.cell(start)) if np.isfinite(score[k]) else np.zeros((0, 2))
+            if len(path) > 4:  # colțurile grilei se netezesc
+                q = np.pad(path, ((2, 2), (0, 0)), mode="edge")
+                path = np.r_[path[:1], sum(q[i:len(path) + i] for i in range(5))[1:-1] / 5, path[-1:]]
+            out.append({"victima": tr["nr"], "prioritate": tr.get("prioritate"), "drum": path, "loc": tr["pos"]})
+        return sorted(out, key=lambda e: e["prioritate"] != "roșu")
+
+    def parking(self, xy, start) -> np.ndarray:
+        """Un loc apropiat unde robotul nu stă în calea salvatorilor (drum către el; gol = rămâne unde e)."""
+        def clear_of(p):
+            paths = self.rescue_paths(start, p)
+            return paths and all(len(e["drum"]) and np.min(np.linalg.norm(e["drum"] - p, axis=1)) > 0.75 for e in paths)
+
+        xy = np.asarray(xy, float)
+        if clear_of(xy):
+            return np.zeros((0, 2))
+        dist, pred, _ = self._costs(xy)
+        cells = [c for c in np.argwhere((dist < 9.0) & (self.hits < 0)) if (c % 4 == 0).all()]
+        for c in sorted(cells, key=lambda c: dist[tuple(c)])[:40]:
+            if clear_of(self.center(c)):
+                return self._path(pred, tuple(c), self.cell(xy))
+        return np.zeros((0, 2))
+
+    def doorways(self) -> list[dict]:
+        """Pereții transversali din hartă și trecerea liberă prin ei: {x, latime}."""
+        y = self.y0 + (np.arange(self.shape[1]) + 0.5) * RES
+        inner = np.abs(y) < y.max() - 0.3
+        occ, out = self.hits > 0, []
+        for i in range(5, self.shape[0] - 5):
+            if occ[i, inner].mean() < 0.4:
+                continue
+            free = np.r_[0, (self.hits[i] < 0).astype(int), 0]
+            a, b = np.flatnonzero(np.diff(free) == 1), np.flatnonzero(np.diff(free) == -1)
+            gap = float((b - a).max() * RES) if len(a) else 0.0
+            total = int((self.hits[i] < 0).sum())  # la un perete, tot ce e liber e chiar trecerea; la o mobilă, nu
+            if not 0.6 <= gap <= 1.9 or total > gap / RES + 3:
+                continue
+            x = self.x0 + (i + 0.5) * RES
+            if out and x - out[-1]["x"] < 0.6:
+                out[-1]["latime"] = min(out[-1]["latime"], round(gap, 1))
+            else:
+                out.append({"x": x, "latime": round(gap, 1)})
+        return out
+
+    def grid(self):
+        """Harta pentru raport: (x0, y0, celula, ocupat, liber)."""
+        return self.x0, self.y0, RES, (self.hits > 0).tolist(), (self.hits < 0).tolist()
+
     def _decide(self, tr, xy, yaw, t, hear):
         temp = float(np.median(self.samples)) if self.samples else tr["temp"]
         where = f"({tr['pos'][0]:.1f}, {tr['pos'][1]:.1f})"
@@ -388,8 +545,10 @@ class SearchBrain:
         for k in self.tracks:
             if k["state"] == "nou" and k["n"] < 2:
                 continue
+            tr = {q: k[q] for q in ("batai", "respiratie", "miscare_mm", "prioritate", "motiv", "lasat") if q in k}
             out.append({
                 "tip": {"victima": f"victima {k.get('nr')}", "respins": "sursă falsă"}.get(k["state"], "neverificată"),
                 "x": round(float(k["pos"][0]), 2), "y": round(float(k["pos"][1]), 2), "temperatura": round(k["temp"], 1),
-                "raspunde": bool(k.get("aude", False)), "t": round(float(k.get("t_decis", k["t"])), 1)})
+                "raspunde": bool(k.get("raspunde", k.get("aude", False))),
+                "t": round(float(k.get("t_decis", k["t"])), 1), **tr})
         return out

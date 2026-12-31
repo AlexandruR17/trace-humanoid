@@ -12,6 +12,12 @@ PEOPLE = "Isaac/People/Characters"
 VICTIM = f"{PEOPLE}/F_Business_02/F_Business_02.usd"
 VICTIM2 = f"{PEOPLE}/M_Medical_01/M_Medical_01.usd"
 RESCUER = f"{PEOPLE}/original_male_adult_construction_05/male_adult_construction_05.usd"
+# textura salvatorului e albă; culorile hainelor vin din nuanță (ca uniforma robotului: roșu și bleumarin)
+RESCUER_TINT = {
+    "opaque__fabric__safetyvest": (0.72, 0.05, 0.03), "opaque__plastic__hardhat": (0.75, 0.04, 0.03),
+    "opaque__fabric__jeans": (0.07, 0.10, 0.24), "opaque__fabric__tshirt": (0.05, 0.07, 0.17),
+    "opaque__leather__workboots": (0.10, 0.09, 0.09), "retro__reflective__safetyvest": (0.95, 0.95, 0.85),
+}
 
 # rotații [grade] ale articulațiilor, în axele modelului în picioare: x = spre stânga lui, y = spre spate, z = în sus
 POSE_VICTIM = {  # întinsă pe spate, un genunchi îndoit, capul spre robot, un antebraț ridicat
@@ -42,6 +48,7 @@ def euler(rpy_deg) -> np.ndarray:
 
 def posed_person(path: str, pose: dict) -> list[dict]:
     """Mesh-urile modelului în poziția `pose`: listă de {name, points, counts, indices, st, tint, tex}, în metri."""
+    own = RESCUER_TINT if RESCUER.rpartition("/")[2] in str(path) else {}
     from pxr import Usd, UsdGeom, UsdShade, UsdSkel  # noqa: PLC0415
 
     stage = Usd.Stage.Open(path)
@@ -55,7 +62,8 @@ def posed_person(path: str, pose: dict) -> list[dict]:
         k = parent[i]
         r_parent, base = (rot[k], pos[k] + rot[k] @ (p0[i] - p0[k])) if k >= 0 else (np.eye(3), p0[i])
         name = j.rpartition("/")[2]
-        rot[i] = r_parent @ euler(pose[name]) if name in pose else r_parent
+        turn = pose.get(name)
+        rot[i] = r_parent if turn is None else r_parent @ (turn if isinstance(turn, np.ndarray) else euler(turn))
         pos[i] = base
     out = []
     for prim in stage.Traverse():
@@ -86,7 +94,7 @@ def posed_person(path: str, pose: dict) -> list[dict]:
             "name": prim.GetName(), "points": new,
             "counts": np.array(mesh.GetFaceVertexCountsAttr().Get()),
             "indices": np.array(mesh.GetFaceVertexIndicesAttr().Get()),
-            "st": st, "tint": tuple(tint) if tint else (1.0, 1.0, 1.0), "tex": tex,
+            "st": st, "tint": own.get(prim.GetName()) or (tuple(tint) if tint else (1.0, 1.0, 1.0)), "tex": tex,
         })
     return out
 

@@ -895,6 +895,28 @@ Politicile și traseul până în prima cameră nu se schimbă; din geometria ve
 - Scriptul întreg, cu un robot simulat simplificat în locul Isaac: de la start la raport în 118 s, fără erori.
 - **În Isaac: netestat.** De urmărit: întoarcerea pe loc cu politica de mers, mersul printre obiecte, fluiditatea cu două camere.
 
+### M14. Ajutor pentru victime, raport de risc, sunet, uniformă și salvatori (verificat în afara Isaac)
+
+Fără antrenament nou. După ce găsește o victimă, robotul o întreabă dacă aude, numără bătăile, măsoară respirația 16 s și dă o
+prioritate după regulile START. Victimei conștiente îi lasă pachetul (0.40 kg), celei care nu răspunde o lumină (0.10 kg).
+Apoi trimite raportul (victime, drum, risc pe zone), iar salvatorii montează popi și intră pe drumul primit.
+
+| Verificare | Unde | Rezultat |
+|---|---|---|
+| 0.5 kg pe spate: coborâre, patru labe, ridicare, frecare 0.7–1.0 | MuJoCo | 40 din 40 |
+| 0.5 kg, sub placa de 0.75 m | MuJoCo | 16 din 16 (și fără pachet 16 din 16) |
+| respirație 22/min și 10/min | semnal simulat, câte 300 de încercări | găsită de fiecare dată |
+| două victime, răspuns, prioritate, piese lăsate | robot cinematic, 13 porniri | 13 din 13, în 153–174 s |
+| drumul salvatorilor | aceleași porniri | la cel puțin 0.74 m de robotul oprit |
+| înălțimile din raport | aceleași porniri | 1.13 / 0.73 / 2.28 m (reale: 1.15 / 0.75 / 2.30 m) |
+| scriptul întreg, cu robot simplificat în locul Isaac | de la start la salvatori lângă victime | 285 s, fără erori |
+
+**Ce e simulat:** răspunsul victimei, mișcarea pieptului și măsurătorile de distanță vin din modele matematice, nu din senzori
+reali. Vocile sunt sintetizate. Salvatorii sunt doar vizuali, fără fizică. Riscul e o estimare din geometrie, nu o expertiză.
+
+**În Isaac: netestat.** De urmărit: mersul cu politica învățată și 0.5 kg pe spate, căderea pachetului, sunetul pe Windows,
+fluiditatea.
+
 ## Politicile finale folosite în proiect
 
 Toate sunt în `C:\dev\IsaacLab\logs\rsl_rl\`. Copia de siguranță e în `Documents\TRACE_backup\rsl_rl` (361 de fișiere, 1.67 GB, 4.12.2026).
