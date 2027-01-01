@@ -1,25 +1,33 @@
 <!DOCTYPE html>
 <html lang="ro" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>TRACE – centru de comandă</title><link rel="stylesheet" href="app.css"><link rel="icon" href="data:,">
+<title>TRACE – Centru de comandă</title><link rel="stylesheet" href="app.css"><link rel="icon" href="data:,">
 <script>try{document.documentElement.dataset.theme=localStorage.tema||'light'}catch(e){}</script></head><body>
-<nav id="nav" aria-label="Pagini"><div class="brand"><b>TRACE</b><span>Unitree G1, căutare și salvare</span></div>
-<a href="#misiune"><svg viewBox="0 0 24 24"><path d="M4 20V4m0 1h13l-3 4 3 4H4"/></svg>Misiune</a>
+<header id="strip"><svg class="mark" viewBox="0 0 40 40" aria-hidden="true"><path d="M3 3h34v34H3z"/><path d="M10 13h20M20 13v17"/></svg>
+<div class="title"><b>PROIECT TRACE</b><span>Centru de comandă pentru căutare și salvare</span></div>
+<dl><div><dt>Misiunea nr.</dt><dd id="nr">–</dd></div><div class="wide"><dt>Obiectiv</dt><dd>Bloc de locuințe prăbușit parțial</dd></div><div><dt>Începută la</dt><dd id="begun">–</dd></div><div><dt>Ora locală</dt><dd id="now">–</dd></div><div><dt>Legătura cu robotul</dt><dd id="link">–</dd></div></dl>
+<span class="exercise">EXERCIȚIU – SIMULARE</span></header>
+<nav id="nav" aria-label="Pagini"><h2>Operațiune</h2>
+<a href="#misiune"><svg viewBox="0 0 24 24"><path d="M4 20V4m0 1h13l-3 4 3 4H4"/></svg>Situația misiunii</a>
 <a href="#harta"><svg viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14m6-12v14"/></svg>Hartă 3D</a>
+<a href="#jurnal"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8 9h8M8 13h8M8 17h5"/></svg>Jurnalul operațiunii</a>
+<h2>Echipament</h2>
 <a href="#robot"><svg viewBox="0 0 24 24"><path d="M9 3h6v4H9zM7 9h10v7H7zM9 16v5m6-5v5M4 9v6m16-6v6"/></svg>Starea robotului</a>
 <a href="#senzori"><svg viewBox="0 0 24 24"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg>Senzori</a>
 <a href="#imagini"><svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg>Imagini</a>
+<h2>Documente</h2>
 <a href="#raport"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM9 11h7M9 15h7"/></svg>Victime și raport</a>
-<div class="foot"><span class="exercise">EXERCIȚIU – SIMULARE</span><button id="theme" class="quiet">Temă întunecată</button></div></nav>
-<header id="bar"><div class="now"><b id="mode">Pornire</b><span id="zone"></span></div>
+<div class="foot"><button id="theme" class="quiet">Temă întunecată</button><small>Proiect studențesc. Nu este un sistem al IGSU.</small></div></nav>
+<header id="bar"><div class="now"><small>Starea robotului</small><b id="mode">Pornire</b><span id="zone"></span></div>
 <dl id="vitals"></dl>
 <div class="act"><button data-b="stop" class="stop">Oprește robotul</button><button data-b="continua">Continuă</button><button id="mic" aria-pressed="false">Pornește microfonul (M)</button><button id="more" aria-expanded="false" aria-controls="orders">Comenzi</button></div></header>
 <div id="off" role="status" hidden>Misiunea nu mai trimite date. Ultimele valori rămân pe ecran.</div>
 <main>
-<section class="page" id="p-misiune" hidden><ol id="steps" aria-label="Etapele misiunii"></ol>
+<section class="page" id="p-misiune" hidden><div id="kpi"></div><ol id="steps" aria-label="Etapele misiunii"></ol>
 <div class="split"><div class="slot" data-slot></div><div class="side">
-<section><h2>Victime</h2><div id="mini"></div></section><section><h2>Pericole pentru om</h2><div class="bars"></div></section>
-<section class="grow"><h2>Jurnal</h2><ul id="log"></ul></section></div></div></section>
+<section><h2>Victime identificate</h2><div id="mini"></div></section><section><h2>Pericole pentru om</h2><div class="bars"></div></section>
+<section class="grow"><h2>Ultimele evenimente</h2><ul id="log"></ul></section></div></div></section>
 <section class="page" id="p-harta" hidden><div class="slot full" data-slot></div></section>
+<section class="page scroll" id="p-jurnal" hidden></section>
 <section class="page scroll" id="p-robot" hidden></section>
 <section class="page scroll" id="p-senzori" hidden></section>
 <section class="page scroll" id="p-imagini" hidden></section>

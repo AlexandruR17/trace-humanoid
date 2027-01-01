@@ -352,6 +352,7 @@ def main():
         dt = env.step_dt
 
         # --- harta live din browser, drona, replica seismică; fără oricare dintre ele misiunea continuă
+        mission_start = datetime.now()  # numărul misiunii, același în interfața web și în raport
         web = None
         if search and not args_cli.fara_web:
             try:
@@ -360,6 +361,7 @@ def main():
                 from trace_isaac.tasks.mission.web import WebMap  # noqa: PLC0415
 
                 web = WebMap()
+                web.set(numar=mission_start.strftime("TRACE-%Y%m%d-%H%M"), inceput=mission_start.strftime("%d.%m.%Y, %H:%M"))
                 print(f"[TRACE] interfața web și comenzile vocale: {web.url}  (Chrome sau Edge)")
                 if not args_cli.no_real_time:
                     webbrowser.open(web.url)
@@ -389,7 +391,7 @@ def main():
         cur_policy, a_hold, a_last, t_blend = "multimode", None, None, BLEND_TIME
         out_dir = os.path.abspath(os.path.join("logs", "trace_mission"))
         os.makedirs(out_dir, exist_ok=True)
-        pdf = PdfReport(args_cli.rapoarte, out_dir, datetime.now())
+        pdf = PdfReport(args_cli.rapoarte, out_dir, mission_start)
         out = os.path.join(out_dir, datetime.now().strftime("%Y-%m-%d_%H-%M-%S") + ".csv")
         quad_out = out[:-4] + "_patru_labe.npz"
 
@@ -505,7 +507,7 @@ def main():
                     {"victima": e["victima"], "prioritate": e["prioritate"], "drum": np.round(e["drum"], 2).tolist()} for e in exits]},
                     f, ensure_ascii=False, indent=1, default=float)
             with open(base + ".html", "w", encoding="utf-8") as f:
-                f.write(build_report(datetime.now(), risk, found, route, brain.grid(), exits, t, photos.collect(),
+                f.write(build_report(mission_start, risk, found, route, brain.grid(), exits, t, photos.collect(),
                                      journal()))
             pdf.make(base + ".html")
             if web is not None:

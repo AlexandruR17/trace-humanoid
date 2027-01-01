@@ -1134,3 +1134,13 @@ Robotul făcea ocoluri de până la 1.3 m în curte. Pe lângă cele 13 obstacol
 | Cărămizi atinse | 0 | 0 |
 
 **În Isaac: netestat.**
+
+### M22. Interfața web în stilul raportului oficial
+
+- Antet cu numărul misiunii (același ca în raport), obiectivul, ora și legătura cu robotul.
+- Situația misiunii începe cu patru indicatori: victime identificate, victime preluate, atmosfera lângă robot, riscul clădirii.
+- Pagină nouă, „Jurnalul operațiunii”: fiecare eveniment are număr, oră și tip (alertă, atenție, victimă, informare); se filtrează și se descarcă în CSV.
+- „Starea sistemelor”: șase sisteme, fiecare cu valoarea și limita lui.
+- Rămân marcajul „EXERCIȚIU – SIMULARE” și mențiunea că nu este un sistem al IGSU. Nicio siglă oficială.
+
+Verificat cu date dintr-o misiune rulată în afara Isaac, pe calculator și pe ecran de telefon.

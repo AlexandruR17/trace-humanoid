@@ -10,9 +10,13 @@ function plot(id,keys,o){const host=$(id);if(!host||!H.length)return;const c=cha
 const step=Math.max(1,Math.ceil((H.length-a)/600)),pick=v=>v.filter((_,i)=>i%step===0||i===v.length-1);c.set(pick(col('t',a)),keys.map(k=>pick(col(k,a))))}
 function raw(id,xs,ys,o){const host=$(id);if(!host)return;const c=charts[id]?.host===host?charts[id].c:(charts[id]={host,c:new Chart(host,o)}).c;Object.assign(c.o,o);c.set(xs,ys)}
 
+// --- evenimentele din jurnal, pe tipuri
+let LOG=[],filter='toate';const say=x=>x.replace(/(\d)\.(\d)/g,'$1,$2');
+const KINDS={alerta:['bad','Alertă',/^pericol|replică seismică|undă slabă|prioritate roșu|stop/i],atentie:['warn','Atenție',/^atenție|alunecă|motor cald|praf dens|prioritate galben|acoperiș lăsat|nu răspunde/i],victima:['vic','Victimă',/victim|respirație|bătăi/i],info:['','Informare',/./]};
+const kind=m=>Object.keys(KINDS).find(k=>KINDS[k][2].test(m));
 // --- bara de sus și pagina Misiune
 const PLACES=[['Curte',-1e9],['Prima placă căzută',-10],['Placa cea mai joasă',-4.5],['Camera 1',-.5],['Camera 2',7.7]];
-function bar(){$('mode').textContent=S.mod||'Pornire';$('zone').textContent=S.zona||'Aștept datele misiunii';const B=S.bord,hot=B&&Math.max(...B.motoare.map(m=>m.t));
+function bar(){$('nr').textContent=S.numar||'–';$('begun').textContent=S.inceput||'–';$('mode').textContent=$('mode').title=S.rezultat?'Misiune îndeplinită':S.mod||'Pornire';$('zone').textContent=S.zona||'Aștept datele misiunii';const B=S.bord,hot=B&&Math.max(...B.motoare.map(m=>m.t));
 const v=[['Timp',S.t!=null?clock(S.t):'–']];if(B)v.push(['Baterie',fmt(B.baterie.procent,0)+' %'],['Viteză',fmt(H.at(-1)?.[COL.indexOf('viteza')],1)+' m/s'],['Motorul cel mai cald',fmt(hot,0)+' °C'],['Abatere localizare',fmt(B.loc.erori.fuziune*100,0)+' cm']);
 put('vitals',v.map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join(''))}
 function steps(){if(S.robot)far=Math.max(far,S.robot[0]);let k=0;PLACES.forEach((p,i)=>{if(far>=p[1])k=i});if((S.salvatori||[]).length||S.stare==='GASIT')k=5;if(S.rezultat)k=6;
@@ -20,10 +24,14 @@ put('steps',[...PLACES.map(p=>p[0]),'Preluarea victimelor'].map((x,i)=>`<li clas
 const PRIO={'roșu':'bad','galben':'warn','verde':'good'},prio=v=>v.preluat?chip('good','Preluată'):v.prioritate?chip(PRIO[v.prioritate]||'',`Prioritate ${v.prioritate}`):chip('off','Se evaluează');
 function hazards(host){if(!host)return;(S.pericole||[]).forEach((q,i)=>{let b=host.children[i];if(!b){b=document.createElement('div');b.className='meter';b.innerHTML='<div><span></span><span></span></div><div class="track"><i></i><b style="left:50%" title="prag de atenție"></b><b style="left:85%" title="prag de pericol"></b></div>';host.append(b)}
 const s=b.querySelectorAll('span');s[0].textContent=q.nume;s[1].innerHTML=chip(LEVEL[q.nivel],q.text+['',', atenție',', pericol'][q.nivel]);const t=b.querySelector('.track i');t.style.width=q.plin*100+'%';t.style.background=C[q.nivel]})}
-function pMisiune(){steps();hazards(document.querySelector('.bars'));put('mini',(S.victime||[]).map(v=>`<div class="person"><span>Victima ${esc(v.nr)}</span>${prio(v)}</div>`).join('')||'<span class="muted">Încă nicio victimă găsită.</span>')}
+const RANK=['În limite','Atenție','Pericol'];
+function kpi(){const V=S.victime||[],q=(S.pericole||[]).reduce((a,b)=>b.nivel>(a?.nivel??-1)?b:a,null),red=V.filter(v=>v.prioritate==='roșu').length;
+put('kpi',[['Victime identificate',V.length,red?chip('bad',red===1?'una cu prioritate roșu':red+' cu prioritate roșu'):V.length?'niciuna cu prioritate roșu':'căutarea e în curs'],['Victime preluate',`${V.filter(v=>v.preluat).length}<small> din ${V.length}</small>`,S.rezultat?chip('good','misiune îndeplinită'):'de echipa de salvare'],
+['Atmosfera lângă robot',q?RANK[q.nivel]:'–',q?q.nivel?chip(LEVEL[q.nivel],`${q.nume}: ${q.text}`):'gaz, CO și radiații sub praguri':'–'],['Riscul clădirii',S.risc?esc(S.risc[0].toUpperCase()+S.risc.slice(1)):'În evaluare',S.risc?'pentru echipa de salvare':'se stabilește la finalul căutării']].map(([a,b,c])=>`<div><span>${a}</span><b>${b}</b><small>${c}</small></div>`).join(''))}
+function pMisiune(){kpi();steps();hazards(document.querySelector('.bars'));put('mini',(S.victime||[]).map(v=>`<div class="person"><span>Victima ${esc(v.nr)}</span>${prio(v)}</div>`).join('')||'<span class="muted">Încă nicio victimă găsită.</span>')}
 
 // --- Starea robotului
-const ROBOT=`<h1>Starea robotului</h1><p class="muted" id="rsum"></p><div class="panels">
+const ROBOT=`<h1>Starea robotului</h1><p class="muted" id="rsum"></p><div class="panels"><section class="panel w12"><h2>Starea sistemelor</h2><div id="sys"></div></section>
 <section class="panel w4"><h2>Baterie</h2><div id="bat"></div></section>
 <section class="panel w8"><h2>Puterea consumată</h2><div id="cpower"></div></section>
 <section class="panel w5"><h2>Motoare: temperatura bobinajului</h2><div id="body"></div></section>
@@ -45,7 +53,10 @@ s+=`<text x="${X+w/2}" y="205" text-anchor="middle" style="font-size:13px;fill:v
 function horizon(a){const p=Math.max(-90,Math.min(90,a.tangaj));return`<svg viewBox="0 0 200 200" role="img" aria-label="Orizont artificial" style="width:100%;max-height:200px"><defs><clipPath id="k"><circle cx="100" cy="100" r="88"/></clipPath></defs><g clip-path="url(#k)"><rect width="200" height="200" fill="#7fb4e8"/><g transform="rotate(${-a.ruliu} 100 100)"><rect x="-100" y="${100+p*1.1}" width="400" height="400" fill="#8a6a4d"/><path d="M-100 ${100+p*1.1}H300" stroke="#fff" stroke-width="2"/>${[-60,-30,30,60].map(q=>`<path d="M80 ${100+(p+q)*1.1}h40" stroke="#fff" stroke-width="1.5"/>`).join('')}</g></g><path d="M48 100h34M118 100h34M100 96v8" stroke="#14202b" stroke-width="4"/><circle cx="100" cy="100" r="88" fill="none" stroke="var(--line)" stroke-width="3"/></svg>`}
 function pRobot(slow){const B=S.bord;if(!B){put('rsum','Aștept datele de la bord. Dacă misiunea rulează cu --fara_bord, ele lipsesc.');return}
 const b=B.baterie,M=[...B.motoare].sort((x,y)=>y.t-x.t),slip=B.talpi.some(f=>f.aluneca);
-put('rsum',`${chip(b.procent>30?'good':b.procent>15?'warn':'bad',b.procent>30?'Baterie bună':'Baterie descărcată')} &nbsp; ${chip(M[0].t<70?'good':M[0].t<90?'warn':'bad',M[0].t<70?'Motoare reci':'Motoare calde')} &nbsp; ${chip(slip?'warn':'good',slip?'Talpa alunecă':'Aderență bună')} &nbsp; ${chip(B.viteza>.99?'good':'warn',B.viteza>.99?'Viteză normală':`Viteză redusă la ${fmt(B.viteza*100,0)} %`)}`);
+const er=B.loc.erori.fuziune,lean=Math.max(Math.abs(B.atitudine.ruliu),Math.abs(B.atitudine.tangaj)),low=S.stare==='PATRU_LABE'||S.stare==='RIDICARE',vis=B.distanta.vizibil,g=(a,b)=>a?0:b?1:2;
+const sys=[['Alimentare',g(b.procent>30,b.procent>15),fmt(b.procent,0)+' %','minimum 15 %'],['Motoare',g(M[0].t<70,M[0].t<90),fmt(M[0].t,0)+' °C','maximum 90 °C'],['Aderența tălpilor',slip?1:0,slip?'talpa alunecă':`${B.alunecari} ${B.alunecari===1?'alunecare':'alunecări'} până acum`,'fără alunecare'],['Echilibru',low?0:g(lean<20,lean<40),low?'mers în patru labe':fmt(lean,0)+'° înclinare','maximum 20° în picioare'],['Localizare',g(er<.5,er<1),fmt(er*100,0)+' cm abatere','maximum 50 cm'],['Vizibilitate prin praf',g(vis>75,vis>=25),fmt(vis,0)+' % din imagine','minimum 25 %']];
+const worst=Math.max(...sys.map(q=>q[1]));put('rsum',`${chip(LEVEL[worst],['Toate sistemele funcționează normal','Un sistem cere atenție','Un sistem este în afara limitelor'][worst])} &nbsp; Viteza permisă: ${fmt(B.viteza*100,0)} %`);
+if(slow)put('sys',table(['Sistem','Stare','Valoare','Limită'],sys.map(q=>[q[0],chip(LEVEL[q[1]],['Normal','Atenție','În afara limitei'][q[1]]),q[2],q[3]])));
 put('soles',soles(B.talpi,B.talpa)+`<small>Crucea arată centrul de presiune. Alunecări până acum: ${B.alunecari}.</small>`);put('tilt',horizon(B.atitudine)+facts({Ruliu:fmt(B.atitudine.ruliu,0)+'°',Tangaj:fmt(B.atitudine.tangaj,0)+'°','Accelerație':fmt(B.atitudine.acc/9.81,2)+' g'}));
 if(!slow)return;
 put('bat',`<div class="num">${fmt(b.procent,0)}<small>%</small></div><div class="track" style="margin-top:10px"><i style="width:${b.procent}%;background:${C[b.procent>30?0:b.procent>15?1:2]}"></i></div>`+facts({'Autonomie la ritmul de acum':fmt(b.minute,0)+' min',Tensiune:fmt(b.tensiune,1)+' V',Curent:fmt(b.curent,1)+' A',Consumat:fmt(b.consum,1)+' Wh'}));
@@ -99,6 +110,11 @@ raw('g1',p.unda.map((_,i)=>(i-p.unda.length)/200),[p.unda],{label:'Accelerația 
 plot('g2',['raport'],{label:'Energia de acum față de media lungă',series:['Raport'],d:1,clock:1,h:150,last:60,min:0,max:30,marks:[{v:10,name:'alarmă'}]});
 if(p.f.length)raw('g3',p.f,[p.a],{label:'Spectrul vibrației',series:['Amplitudine'],d:2,xunit:'Hz',h:170,min:0,max:1,at:[{x:p.dupa||p.inainte,name:'frecvența proprie'}]})}}
 
+// --- Jurnalul operațiunii
+const JOURNAL=`<div class="head"><div><h1>Jurnalul operațiunii</h1><p class="muted" id="jsum"></p></div><div class="act"><button id="csv">Descarcă jurnalul (CSV)</button></div></div><div class="tabs" id="tabs" role="group" aria-label="Filtru pe tip"></div><section class="panel"><div id="jt"></div></section>`;
+function pJurnal(){const c={};LOG.forEach(e=>c[e.k]=(c[e.k]||0)+1);put('jsum',LOG.length?`${LOG.length} evenimente înregistrate. Ora este cea din misiune.`:'Niciun eveniment încă.');
+put('tabs',[['toate','Toate',LOG.length],...Object.entries(KINDS).map(([k,v])=>[k,v[1],c[k]||0])].map(([k,t,m])=>`<button data-k="${k}" aria-pressed="${k===filter}">${t} <small>${m}</small></button>`).join(''));
+const rows=LOG.filter(e=>filter==='toate'||e.k===filter).reverse();put('jt',rows.length?table(['Nr.','Ora','Tip','Eveniment'],rows.map(e=>[e.i,clock(e.t),chip(KINDS[e.k][0]||'off',KINDS[e.k][1]),esc(say(e.m))])):'<p class="none">Niciun eveniment de acest tip.</p>')}
 // --- Imagini
 const IRON=[[0,0,10],[70,0,120],[190,30,100],[245,120,20],[255,215,50],[255,255,245]];
 const PICS=`<h1>Imagini</h1><p class="muted" id="isum">Aștept imaginile de la robot.</p><div class="panels"><section class="panel w6 pic"><h2>Camera termică</h2><canvas id="cterm" width="96" height="64"></canvas><div class="scale"><span id="t0"></span><i style="background:linear-gradient(90deg,${IRON.map(c=>`rgb(${c})`)})"></i><span id="t1"></span></div></section>
@@ -122,8 +138,12 @@ const z=S.rezultat;put('cmp',z?`<p>${z.victime} victime preluate în ${clock(z.d
 put('open',hasReport?`<a class="button" href="/raport" target="_blank" rel="noopener">Deschide raportul</a><br><small>${S.pdf?'PDF: '+esc(S.pdf):''}</small>`:'')}
 
 // --- pagini
-$('p-robot').innerHTML=ROBOT;$('p-senzori').innerHTML=SENSORS;$('p-imagini').innerHTML=PICS;$('p-raport').innerHTML=REPORT;
-const PAGES={misiune:pMisiune,harta:()=>{},robot:pRobot,senzori:pSenzori,imagini:pImagini,raport:pRaport};
+setInterval(()=>$('now').textContent=new Date().toLocaleTimeString('ro-RO'),500);
+$('p-robot').innerHTML=ROBOT;$('p-senzori').innerHTML=SENSORS;$('p-imagini').innerHTML=PICS;$('p-jurnal').innerHTML=JOURNAL;
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(b){filter=b.dataset.k;pJurnal();$('tabs').querySelector(`[data-k=${filter}]`).focus()}};
+$('csv').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeffNr.;Ora;Tip;Eveniment\n'+LOG.map(e=>[e.i,clock(e.t),KINDS[e.k][1],'"'+say(e.m).replace(/"/g,'""')+'"'].join(';')).join('\n')],{type:'text/csv'}));a.download=`Jurnal_${S.numar||'TRACE'}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
+$('p-raport').innerHTML=REPORT;
+const PAGES={misiune:pMisiune,harta:()=>{},jurnal:pJurnal,robot:pRobot,senzori:pSenzori,imagini:pImagini,raport:pRaport};
 function route(){page=location.hash.slice(1);if(!PAGES[page])page='misiune';for(const k in PAGES)$('p-'+k).hidden=k!==page;document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+page?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
 const slot=$('p-'+page).querySelector('[data-slot]');if(slot)slot.append($('map'));for(const t of document.querySelectorAll('.tag'))$('map').append(t);last=0;refresh()}
 addEventListener('hashchange',route);
@@ -131,9 +151,9 @@ function refresh(){bar();const slow=performance.now()-last>480;if(slow)last=perf
 addEventListener('resize',()=>{last=0;refresh()});
 let ended=false;
 async function poll(){let more=false;try{const r=await fetch(`/stare?p=${n}&l=${nlog}&h=${H.length}`),j=await r.json();fail=0;
-addPoints(j.de_la,j.puncte);more=n<j.total;if(j.jurnal_de_la!==nlog){nlog=0;$('log').replaceChildren()}for(const e of j.jurnal){const li=document.createElement('li'),a=document.createElement('span'),b=document.createElement('div');a.textContent=clock(e.t);b.textContent=e.m;li.append(a,b);$('log').prepend(li);nlog++}
+addPoints(j.de_la,j.puncte);more=n<j.total;if(j.jurnal_de_la!==nlog){nlog=0;LOG=[];$('log').replaceChildren()}for(const e of j.jurnal){const li=document.createElement('li'),a=document.createElement('span'),b=document.createElement('div');a.textContent=clock(e.t);b.textContent=say(e.m);e.k=kind(e.m);e.i=LOG.push(e);li.className=KINDS[e.k][0];li.title=KINDS[e.k][1];li.append(a,b);$('log').prepend(li);nlog++}
 if((j.istoric_de_la??0)!==H.length)H=[];H.push(...(j.istoric||[]));COL=j.coloane||[];if((j.foto||[]).length<FOTO.length){shown=0;far=-99;$('photos').replaceChildren()}FOTO=j.foto||[];hasReport=j.raport;
-S=j.stare;$('count').textContent=n?`${n.toLocaleString('ro-RO')} puncte scanate`:'Aștept primele puncte';refresh();if(S.rezultat&&!ended){ended=true;mode('whole');location.hash='raport'}if(!S.rezultat)ended=false}catch(e){fail++}$('off').hidden=fail<8;setTimeout(poll,more?30:200)}
+S=j.stare;$('count').textContent=n?`${n.toLocaleString('ro-RO')} puncte scanate`:'Aștept primele puncte';refresh();if(S.rezultat&&!ended){ended=true;mode('whole');location.hash='raport'}if(!S.rezultat)ended=false}catch(e){fail++}$('off').hidden=fail<8;put('link',fail<8?chip('good','Activă'):chip('bad','Întreruptă'));setTimeout(poll,more?30:200)}
 
 // --- comenzi
 const send=o=>fetch('/comanda',{method:'POST',body:JSON.stringify(o)}).catch(()=>{});
