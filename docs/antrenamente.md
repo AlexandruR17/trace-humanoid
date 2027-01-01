@@ -1144,3 +1144,11 @@ Robotul făcea ocoluri de până la 1.3 m în curte. Pe lângă cele 13 obstacol
 - Rămân marcajul „EXERCIȚIU – SIMULARE” și mențiunea că nu este un sistem al IGSU. Nicio siglă oficială.
 
 Verificat cu date dintr-o misiune rulată în afara Isaac, pe calculator și pe ecran de telefon.
+
+### M23. Aspect de dispecerat și siglă proprie
+
+Albastru foarte închis cu auriu, în stilul unei săli de dispecerat (reper: STS). Ecran de pornire cu sigla, până sosesc primele date. Tema întunecată e acum
+cea implicită; cea luminoasă rămâne în meniu.
+
+Sigla (`sigla.svg`, semnul mic `emblema.svg`, `docs/sigla_trace.png` pentru prezentare) e desenată pentru proiect: cască de robot, unde radio, plăci
+căzute. Nu folosește stema STS, IGSU sau a României.

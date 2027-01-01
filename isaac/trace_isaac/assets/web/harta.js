@@ -29,7 +29,7 @@ function arrow([x,y,a],s=1){const c=Math.cos(a),d=Math.sin(a),q=(u,v)=>[x+s*(u*c
 function draw(){requestAnimationFrame(draw);if(!cv.clientWidth)return;const r=devicePixelRatio||1,w=cv.clientWidth*r|0,h=cv.clientHeight*r|0;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
 const R=S.robot;if(cam.mode==='follow'&&R)want.t=[R[0]+.8,R[1],.6];
 for(const k of['yaw','pitch','d'])cam[k]+=.12*(want[k]-cam[k]);for(let i=0;i<3;i++)cam.t[i]+=.08*(want.t[i]-cam.t[i]);
-const m=matrix();gl.viewport(0,0,w,h);gl.clearColor(.063,.082,.106,1);gl.clear(16640);gl.enable(gl.DEPTH_TEST);
+const m=matrix();gl.viewport(0,0,w,h);gl.clearColor(.031,.078,.137,1);gl.clear(16640);gl.enable(gl.DEPTH_TEST);
 gl.useProgram(P);gl.bindBuffer(gl.ARRAY_BUFFER,pb);gl.enableVertexAttribArray(aA);gl.vertexAttribPointer(aA,4,gl.FLOAT,false,0,0);
 gl.bindBuffer(gl.ARRAY_BUFFER,ib);gl.enableVertexAttribArray(aI);gl.vertexAttribPointer(aI,1,gl.FLOAT,false,0,0);
 gl.uniformMatrix4fv(P_.m,false,m);gl.uniform1f(P_.s,h*.055);gl.uniform1f(P_.total,n);gl.drawArrays(gl.POINTS,0,n);gl.disableVertexAttribArray(aI);

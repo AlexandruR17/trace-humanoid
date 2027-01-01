@@ -14,7 +14,8 @@ import numpy as np
 
 FOLDER = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", "web"))
 FILES = {"/": ("index.html", "text/html"), "/app.css": ("app.css", "text/css"), "/app.js": ("app.js", "text/javascript"),
-         "/harta.js": ("harta.js", "text/javascript"), "/grafice.js": ("grafice.js", "text/javascript")}
+         "/harta.js": ("harta.js", "text/javascript"), "/grafice.js": ("grafice.js", "text/javascript"), "/sigla.svg": ("sigla.svg", "image/svg+xml"),
+         "/emblema.svg": ("emblema.svg", "image/svg+xml")}
 PORT, TRIES = 8765, 10
 CELL = 0.06  # [m] un singur punct într-un cub de atât
 CHUNK, LIMIT = 6000, 150_000  # puncte trimise odată; puncte în total

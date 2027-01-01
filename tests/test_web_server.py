@@ -33,7 +33,8 @@ def code(web, path, **headers):
 
 def test_pages_and_scripts(web):
     html = get(web, "")[0].decode()
-    for name, kind in (("app.css", "css"), ("app.js", "javascript"), ("harta.js", "javascript"), ("grafice.js", "javascript")):
+    for name, kind in (("app.css", "css"), ("app.js", "javascript"), ("harta.js", "javascript"), ("grafice.js", "javascript"),
+                       ("sigla.svg", "svg"), ("emblema.svg", "svg")):
         assert name in html and kind in get(web, name)[1]
     assert "http://" not in html and "https://" not in html  # merge fără internet
     assert code(web, "web.py") == code(web, "..%2f..%2fweb.py") == code(web, "foto/0") == code(web, "raport") == 404
