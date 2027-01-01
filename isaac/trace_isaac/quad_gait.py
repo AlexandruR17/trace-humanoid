@@ -26,7 +26,8 @@ def _smooth(u: float) -> float:
 class QuadGait:
     """Dă ținta de poziție a fiecărei articulații [rad], în ordinea `joint_names`."""
 
-    def __init__(self, joint_names: list[str], path: str = DATA):
+    def __init__(self, joint_names: list[str], path: str = DATA, tempo: tuple[float, float, float] = (1.0, 1.0, 1.0)):
+        self.t_down, self.t_walk, self.t_up = tempo  # de câte ori mai repede: coborârea, pașii, ridicarea
         z = np.load(path)
         src = [str(n) for n in z["names"]]
         order = [src.index(n) for n in joint_names]
@@ -62,7 +63,7 @@ class QuadGait:
                 split[b] = -split[a]
             keys = [k + c * split for k, c in zip(self.keys, self.keep)]
             self.seq, times = [q_now, *keys, self.stance], list(self.key_times)
-        self.ends = np.cumsum([0.0, *times])
+        self.ends = np.cumsum([0.0, *times]) / self.t_down
         self.t = self.phase = self.v = self.w = self.walk = 0.0
 
     @property
@@ -76,7 +77,7 @@ class QuadGait:
             i = min(int(np.searchsorted(grid, x, side="right")) - 1, len(grid) - 2)
             return i, (x - grid[i]) / (grid[i + 1] - grid[i])
 
-        (i, a), (j, b) = cell(self.speeds, self.v), cell(self.turns, self.w)
+        (i, a), (j, b) = cell(self.speeds, self.v / self.t_walk), cell(self.turns, self.w / self.t_walk)
         n = self.table.shape[2]
         k = (self.phase % 1.0) * n
         k0, c = int(k) % n, k - int(k)
@@ -98,7 +99,7 @@ class QuadGait:
         self.v += min(max(vx - self.v, -0.5 * dt), 0.5 * dt)  # accelerație limitată
         self.w += 0.1 * (wz - self.w)
         if self.walk > 0.0:
-            self.phase += dt / self.period
+            self.phase += dt * self.t_walk / self.period
         self.last = (1 - self.walk) * self.stance + self.walk * self._lookup()
         return self.last
 
@@ -110,7 +111,7 @@ class QuadGait:
 
     @property
     def rise_time(self) -> float:
-        return self.STOP + (len(self.rise) - 1) / self.RATE
+        return self.STOP + (len(self.rise) - 1) / self.RATE / self.t_up
 
     @property
     def rise_done(self) -> bool:
@@ -121,7 +122,7 @@ class QuadGait:
         self.t_rise += dt
         if self.t_rise <= self.STOP:
             return self.step(dt, 0.0, 0.0)
-        t = self.t_rise - self.STOP
+        t = (self.t_rise - self.STOP) * self.t_up
         k = min(t * self.RATE, len(self.rise) - 1.0)
         i = min(int(k), len(self.rise) - 2)
         a = k - i

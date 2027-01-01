@@ -21,7 +21,8 @@ Rulare (din C:\\dev\\IsaacLab):
     uv run --extra isaacsim python C:\\dev\\trace-humanoid\\isaac\\scripts\\trace_mission.py --viz kit physics=isaacsim_physx
   opțiuni: --scene coridor (scena simplă de test), --free_camera (cameră liberă),
            --decor simplu (fără texturi și modele NVIDIA, mai ușor pentru placa video),
-           --fara_sunet, --fara_salvatori, --lumina 2 (interior mai luminos; în fereastră: tastele I, +, −)
+           --fara_sunet, --fara_salvatori, --lumina 2 (interior mai luminos; în fereastră: tastele I, +, −),
+           --ritm sigur (vitezele robotului dinainte de M15)
 
 La final, traseul (timp, mod, poziție, spațiu liber, comenzi) e salvat în logs/trace_mission/<data_ora>.csv.
 """
@@ -60,6 +61,7 @@ parser.add_argument("--fara_pov", action="store_true", help="fără fereastra cu
 parser.add_argument("--fara_sunet", action="store_true", help="fără voce și sunete")
 parser.add_argument("--fara_salvatori", action="store_true", help="misiunea se oprește la raport, fără intrarea salvatorilor")
 parser.add_argument("--lumina", type=float, default=1.0, help="lumina din interior: 1 = normală, 2 = dublă, 0 = doar lanterna")
+parser.add_argument("--ritm", choices=("rapid", "sigur"), default="rapid", help="viteza robotului: sigur = cea dinainte de M15")
 add_launcher_args(parser)
 args_cli, hydra_overrides = parser.parse_known_args()
 
@@ -119,7 +121,10 @@ STOP_SPEED = 0.15  # [m/s] înainte de patru labe robotul trebuie să fie aproap
 STOP_MAX = 2.0  # [s] dar nu așteaptă mai mult de atât (la comanda 0, mersul ghemuit încă alunecă înainte)
 STUCK_TIME = 4.0  # [s] în patru labe, fără deplasare: robotul e blocat
 CRAWL_MIN_VX = 0.1  # [m/s] în patru labe comanda nu coboară la 0: la 0 politica stă pe loc și nu se mai întoarce
-QUAD_VX, QUAD_WZ = 0.33, 0.4  # [m/s], [rad/s] comanda maximă a ciclului calculat
+FAST = args_cli.ritm == "rapid"
+V_WALK, V_CROUCH = (0.75, 0.5) if FAST else (0.6, 0.35)  # [m/s] comanda în picioare și ghemuit (antrenat: 0–0.8)
+QUAD_TEMPO = (1.3, 1.3, 1.15) if FAST else (1.0, 1.0, 1.0)  # coborârea, pașii și ridicarea calculate (verificat în MuJoCo)
+QUAD_VX, QUAD_WZ = 0.33 * QUAD_TEMPO[1], 0.4  # [m/s], [rad/s] comanda maximă a ciclului calculat
 FEET_SPLIT = 0.06  # [m] coboară doar când tălpile sunt aproape paralele (altfel se răsucește și cade)
 FEET_MAX = 5.0  # [s] cât așteaptă cel mult momentul acesta în fața plăcii
 TIP_CHEST, TIP_TIME = 0.4, 0.4  # ciclul: pieptul nu mai e spre sol de TIP_TIME s -> politica Crawl îl redresează
@@ -134,7 +139,7 @@ SENSE_DT = 0.5  # [s] între două cadre termice
 HEAD = (0.06, 0.0, 0.43)  # [m] camera, față de trunchi
 HAZARD_DT = 0.2  # [s] între două măsurători de gaz, CO și radiații
 SURVEY_DT = 0.25  # [s] între două măsurători ale tavanului pentru evaluarea clădirii
-RADIO_WAIT = 3.0  # [s] de la raport până răspund salvatorii prin stație
+RADIO_WAIT = 0.5  # [s] de la raport până răspund salvatorii prin stație
 CREAK = (18.0, 40.0)  # [s] pauza dintre două trosnete ale clădirii
 
 
@@ -255,7 +260,7 @@ def main():
         print(f"[TRACE] robot: {robot.num_joints} articulații, acțiuni: {env.action_manager.total_action_dim}")
 
         # ciclul de patru labe dă ținte de articulații; acțiunea mediului = (țintă - poziția implicită) / scară
-        gait = QuadGait(list(robot.joint_names))
+        gait = QuadGait(list(robot.joint_names), tempo=QUAD_TEMPO)
         act_term = env.action_manager.get_term("joint_pos")
         act_scale = float(act_term.cfg.scale)
         q_def = robot.data.default_joint_pos.torch[0]
@@ -419,7 +424,7 @@ def main():
                     np.asarray(math_utils.matrix_from_quat(q).cpu().numpy()).reshape(3, 3))
 
         def switch(new: str, why: str):
-            nonlocal rising, state, t_state, t_open, t_stand, t_fall, t_bad, t_stop, t_stuck, t_low
+            nonlocal asked, rising, state, t_state, t_open, t_stand, t_fall, t_bad, t_stop, t_stuck, t_low
             print(f"[TRACE] t={t:6.2f} s  {state} -> {new}  ({why})")
             events.append((t, new, why))
             # din patru labe se ridică pe traiectoria calculată; după o cădere, cu politica StandUp
@@ -434,14 +439,18 @@ def main():
                 quad_start()
             if new == "PATRU_LABE" and search and state != "RIDICARE":
                 audio.say("r_cobor")
+            if new == "RIDICARE" and state == "PATRU_LABE" and search and brain is None and not asked:
+                asked = True  # strigă cât se ridică; în cameră doar ascultă
+                audio.say("r_asculta")
             state, t_state, t_open, t_stand, t_fall, t_bad, t_stop, t_stuck, t_low = new, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
 
         if search:
             audio.play("vant", 0.22, loop=True)
             audio.play("sirena", 0.10, -0.6)
             audio.say("r_start")
-        windy = search
-        wall0 = time.time()
+        windy, asked = search, False
+        wall0 = wall1 = time.time()
+        t_pace, paces = 0.0, []
         with torch.inference_mode():
             while env.sim.is_running() and t < args_cli.max_time:
                 pos = robot.data.root_pos_w.torch[0].clone()
@@ -514,9 +523,13 @@ def main():
 
                 # --- tranziții
                 if search and brain is None and state == "MERS" and pose[0] > SEARCH_X:
+                    if not FAST:
+                        from trace_isaac.tasks.mission import search as search_module  # noqa: PLC0415
+
+                        search_module.WALK, search_module.TURN = 0.4, 0.6
                     brain = SearchBrain((0.2, SITE_CFG.room2_x[1] + 0.1),
                                         (-SITE_CFG.room_half_width - 0.1, SITE_CFG.room_half_width + 0.1), tell,
-                                        sensors, body)
+                                        sensors, body, asked)
                     tell("am ajuns în camere; ascult")
                 if search and brain is not None and brain.done and state == "MERS":
                     switch("GASIT", f"{sum(r['tip'].startswith('victima') for r in brain.report())} victime găsite")
@@ -609,7 +622,7 @@ def main():
                 tx, ty = aim(pos)
                 err = wrap(math.atan2(ty - pos[1].item(), tx - pos[0].item()) - heading)
                 if state in ("MERS", "GHEMUIT"):
-                    vx = (0.6 if state == "MERS" else 0.35) * max(0.0, math.cos(err))
+                    vx = (V_WALK if state == "MERS" else V_CROUCH) * max(0.0, math.cos(err))
                     wz = max(-0.8, min(0.8, 1.5 * err))
                     if brain is not None and state == "MERS":
                         vx, wz = brain.step(pose, t, lambda: sensors.listen(head, heading))
@@ -699,6 +712,14 @@ def main():
                 )
                 t += dt
                 t_state += dt
+                if t - t_pace >= 5.0:  # ține PC-ul pasul cu ceasul simulării?
+                    now = time.time()
+                    paces.append((now - wall1) / (t - t_pace))
+                    wall1, t_pace = now, t
+                    step = env.cfg.decimation
+                    if len(paces) > 2 and min(paces[-2:]) > 1.1 and env.cfg.sim.render_interval < 2 * step:
+                        env.cfg.sim.render_interval = 2 * step  # 25 de cadre pe secundă în loc de 50; fizica rămâne la fel
+                        print(f"[TRACE] imaginea ținea misiunea în loc (de {paces[-1]:.1f} ori mai lent): desenez 25 de cadre/s")
                 if not args_cli.no_real_time:
                     lag = wall0 + t - time.time()
                     if lag > 0:
@@ -716,6 +737,8 @@ def main():
         print("\n[TRACE] rezumat misiune:")
         for te, st, why in events:
             print(f"   t={te:6.2f} s  {st:9s} {why}")
+        if paces:
+            print(f"[TRACE] 1 s de misiune a durat în medie {sum(paces) / len(paces):.2f} s reale")
         print(f"[TRACE] traseu salvat în {out}")
         print(f"[TRACE] zonele scenei (x față de start): {env_cfg.zones}")
         audio.close()

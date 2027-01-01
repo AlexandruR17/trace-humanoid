@@ -953,3 +953,34 @@ Variante anterioare, păstrate pentru comparație:
 - MultiMode v2: `trace_g1_multimode/2026-12-04_23-01-05`.
 
 Fiecare folder are și `exported/policy.onnx` și `policy.pt`, adică politica exportată pentru rulare fără Isaac Lab (sim-to-sim).
+
+### M15. Ritm mai rapid
+
+Scop: misiune mai scurtă, fără etape scoase. În simularea cinematică a misiunii (nu în Isaac), de la start până când
+salvatorii ajung la victime: **285 s înainte, 180 s acum**.
+
+| Ce | Înainte | Acum |
+|---|---|---|
+| Comanda de mers în curte / ghemuit | 0.6 / 0.35 m/s | 0.75 / 0.5 m/s (politica e antrenată până la 0.8) |
+| Comanda de mers în camere, rotire | 0.4 m/s, 0.6–0.7 rad/s | 0.65 m/s, 0.9 rad/s |
+| Patru labe: coborâre, pași, ridicare | ritm ×1 | ×1.3, ×1.3, ×1.15 |
+| Respirația | 16 s, după dialog | 10 s, în timpul dialogului |
+| Căutarea | și colțuri mici; se întorcea în camera 1 | doar unde încape un om (0.4 m²); termină camera 1 din drum |
+| Salvatorii: mers / genunchi / târâș | 1.15 / 0.55 / 0.42 m/s | 1.6 / 0.8 / 0.6 m/s |
+
+Patru labe, în MuJoCo, pe molozul și sub placa din scena misiunii, 100 de porniri (coborâre, trecere, ridicare):
+
+| Ritm (coborâre, pași, ridicare) | Reușite | Durata |
+|---|---|---|
+| 1, 1, 1 | 94 | 29 s |
+| **1.3, 1.3, 1.15** | **100** | 24 s |
+| 1.4, 1.4, 1.15 | 99 | 22.5 s |
+| 1.4, 1.4, 1.3 | 97 | 22 s |
+
+Respirația în 10 s: găsită în 80 din 80 de încercări simulate, cu eroare de cel mult 1 respirație/min. Căutarea: 12 din 12
+porniri corecte, 85–102 s.
+
+Dacă placa video nu ține pasul, scriptul desenează 25 de cadre/s în loc de 50; la final scrie cât a durat în realitate o
+secundă de misiune. `--ritm sigur` readuce vitezele robotului de dinainte.
+
+**În Isaac: netestat.** De urmărit: mersul la 0.75 m/s, oprirea în fața plăcilor și întoarcerile pe loc.

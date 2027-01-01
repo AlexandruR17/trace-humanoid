@@ -191,8 +191,11 @@ FREE, OCC = 1, 2
 HARD, SOFT = 0.34, 0.65  # [m] distanța minimă și cea preferată față de obstacole
 CONFIRM = 2.3  # [m] de aproape se decide ce e o sursă caldă
 HUMAN = (28.0, 38.0)  # [°C] temperatura maximă a unui om, corectată cu praful
-LISTEN_TIME, CONFIRM_TIME = 1.5, 1.5  # [s] pe loc
+LISTEN_TIME, CONFIRM_TIME = 1.5, 1.0  # [s] pe loc
+WALK, TURN = 0.65, 0.9  # [m/s], [rad/s] comenzile maxime în camere (politica e antrenată până la 0.8 și 1.0)
 SAME = 1.3  # [m] două detecții mai apropiate sunt aceeași sursă
+FAR_SOURCE, NEARBY = 4.0, 4.0  # [m, cu ocoliri] de la cât e „departe” o sursă și cât e „lângă el” un colț nevăzut
+MIN_HIDDEN = 40  # [celule] 0.4 m²: mai puțin decât ocupă un om întins
 BUDGET = 240.0  # [s] cel mult atât durează căutarea
 
 
@@ -200,9 +203,10 @@ class SearchBrain:
     """Primește poziția și cadrele senzorilor; întoarce viteza cerută. Unitatea de timp e timpul simulării."""
 
     def __init__(self, x_range: tuple[float, float], y_range: tuple[float, float], log=print,
-                 sensors=None, body=None):
+                 sensors=None, body=None, asked: bool = False):
         self.sensors, self.body = sensors, body  # fără ele doar caută, nu se oprește să ajute
         self.care = None
+        self.asked = asked  # a strigat deja, cât se ridica
         self.stability: list[dict] = []  # cât s-a mișcat tavanul cât timp robotul a stat pe loc
         self.x0, self.y0 = x_range[0], y_range[0]
         self.shape = (int(round((x_range[1] - x_range[0]) / RES)), int(round((y_range[1] - y_range[0]) / RES)))
@@ -315,9 +319,13 @@ class SearchBrain:
             k = np.unravel_index(np.argmin(ring), self.shape)
             if np.isfinite(ring[k]) and (best is None or ring[k] < best[0]):
                 best = (ring[k], k, tr)
-        if best is None:
+        hot = best
+        if hot is None or hot[0] > FAR_SOURCE:  # o sursă departe așteaptă până termină ce a rămas de văzut lângă el
+            best = None
             known = self.hits < 0
             unk = self.hits == 0
+            parts, _ = label(unk)
+            unk &= np.bincount(parts.ravel())[parts] >= MIN_HIDDEN  # unde nu încape un om nu mai caută
             nb = np.zeros_like(unk)
             nb[1:] |= unk[:-1]
             nb[:-1] |= unk[1:]
@@ -335,8 +343,11 @@ class SearchBrain:
                 score = dist[tuple(c)] + 1.2 * abs(wrap(math.atan2(*(goal - xy)[::-1]) - pose[2])) - 0.03 * len(cells)
                 if self.sound is not None and not any(k["state"] == "victima" and k["aude"] for k in self.tracks):
                     score += 2.0 * abs(wrap(math.atan2(*(goal - xy)[::-1]) - self.sound))
+                if hot is not None and dist[tuple(c)] > NEARBY:
+                    continue
                 if best is None or score < best[0]:
                     best = (score, tuple(c), None)
+            best = best or hot
         if best is None:
             return False
         new = self.center(best[1])
@@ -359,7 +370,7 @@ class SearchBrain:
         if self.done:
             return 0.0, 0.0
         if self.phase == "ASCULTA":  # la intrarea în cameră: pe loc, în liniște
-            if self.body is not None and dt == 0.0:
+            if self.body is not None and dt == 0.0 and not self.asked:
                 self.wait = self.body.say("r_asculta")
             if dt > LISTEN_TIME + self.wait:
                 heard = hear()
@@ -375,7 +386,7 @@ class SearchBrain:
             err = wrap(math.atan2(*(tr["pos"] - xy)[::-1]) - yaw)
             if abs(err) > 0.25 and not self.samples_ok and dt < 6.0:  # întâi se întoarce cu fața spre sursă
                 self.samples = []
-                return 0.0, float(np.clip(1.5 * err, -0.6, 0.6))
+                return 0.0, float(np.clip(1.8 * err, -TURN, TURN))
             if not self.samples_ok:
                 self.samples_ok, self.t_still = True, t
             if (len(self.samples) < 3 or t - self.t_still < CONFIRM_TIME) and t - self.t_still < 4.0:
@@ -443,8 +454,9 @@ class SearchBrain:
         while k < len(self.path) - 1 and d[k] < 0.55:  # punctul de urmărit, la ~0.55 m în față
             k += 1
         err = wrap(math.atan2(*(self.path[k] - xy)[::-1]) - yaw)
-        vx = 0.0 if abs(err) > 0.9 else 0.4 * math.cos(err) ** 2
-        return vx, float(np.clip(1.5 * err, -0.7, 0.7))
+        left = np.linalg.norm(self.path[-1] - xy)  # încetinește spre capătul drumului și în curbe
+        vx = 0.0 if abs(err) > 0.9 else min(WALK, 0.25 + 0.5 * left) * math.cos(err) ** 3
+        return vx, float(np.clip(1.8 * err, -TURN, TURN))
 
     def aim(self, xy) -> np.ndarray:
         """Punctul spre care merge acum (pentru verificarea tavanului)."""

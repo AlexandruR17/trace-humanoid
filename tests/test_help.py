@@ -135,3 +135,21 @@ def test_victim_frame_fits_the_warm_body():
     assert text == "VICTIMA 1"
     assert all(r[0] <= u <= r[2] and r[1] <= v <= r[3] for u, v in (project(m, q) for q in body))
     assert marks.update([track], {**frame, "temps": np.full((1, len(body)), 12.0)}) == []  # nu se mai vede: fără chenar
+
+
+def test_faster_quad_gait_keeps_the_same_poses():
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "isaac/trace_isaac"))
+    from quad_gait import QuadGait
+
+    names = [str(n) for n in np.load(Path(__file__).resolve().parents[1] / "isaac/trace_isaac/quad_gait.npz")["names"]]
+    slow, fast = QuadGait(names), QuadGait(names, tempo=(1.3, 1.3, 1.15))
+    for g in (slow, fast):
+        g.start(np.zeros(len(names)))
+    assert fast.ends[-1] == pytest.approx(slow.ends[-1] / 1.3)
+    assert fast.rise_time < slow.rise_time
+    slow.v, fast.v = 0.2, 0.26  # aceeași lungime a pasului, pași mai deși
+    slow.phase = fast.phase = 0.3
+    assert np.allclose(slow._lookup(), fast._lookup())

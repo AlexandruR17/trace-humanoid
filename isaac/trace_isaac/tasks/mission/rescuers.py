@@ -14,12 +14,12 @@ from . import people
 
 ROOT = "/World/TraceVisual/salvatori"
 KNEES_X, LOW_X, UP_X = -11.1, -5.7, 0.55  # [m] bazinul salvatorului: de aici în genunchi, de aici târâș, de aici în picioare
-SPEED = {"mers": 1.15, "genunchi": 0.55, "taras": 0.42}  # [m/s]
+SPEED = {"mers": 1.6, "genunchi": 0.8, "taras": 0.6}  # [m/s]
 CYCLE = {"mers": 1.45, "genunchi": 0.85, "taras": 0.75}  # [m] parcurși într-un ciclu
 N = 8  # cadre pe ciclu
 CHANGE = {("mers", "genunchi"): 4, ("genunchi", "taras"): 3, ("taras", "genunchi"): 3, ("genunchi", "mers"): 5, ("mers", "ingenuncheat"): 4}
-CHANGE_DT = 0.16  # [s] un cadru de trecere
-PROP_TIME = 6.0  # [s] montarea popilor
+CHANGE_DT = 0.11  # [s] un cadru de trecere
+PROP_TIME = 3.5  # [s] montarea popilor
 START = ((-19.3, 2.6), (-18.4, -3.0))  # unde așteaptă în curte
 
 

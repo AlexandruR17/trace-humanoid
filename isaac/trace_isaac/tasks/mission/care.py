@@ -19,7 +19,7 @@ NEAR = 0.95  # [m] distanța dorită până la mijlocul victimei
 APPROACH_MAX, TURN_MAX = 20.0, 12.0  # [s] apoi continuă de unde este
 REPLY_TIME = 3.0  # [s] cât ascultă după o întrebare
 QUIET_TIME = 1.0  # [s] stă nemișcat înainte de măsurătoare
-BREATH_TIME, BREATH_DT = 16.0, 0.1  # [s] fereastra de măsurare și pasul ei
+BREATH_TIME, BREATH_DT = 10.0, 0.1  # [s] fereastra de măsurare și pasul ei; începe de când stă pe loc, în timp ce vorbește
 CROUCH, CROUCH_TIME, RISE_TIME = 0.50, 2.2, 1.6  # [m], [s], [s] la lăsarea pachetului
 
 
@@ -30,13 +30,15 @@ def _wrap(a: float) -> float:
 class Care:
     def __init__(self, brain, track: dict, sensors, body, t: float):
         self.b, self.tr, self.sensors, self.body = brain, track, sensors, body
-        self.steps = ["APROPIERE", "SPRE_VICTIMA", "INTREABA", "ASCULTA", "LINISTE", "RESPIRATIE", "PRIORITATE",
+        self.steps = ["APROPIERE", "SPRE_VICTIMA", "INTREABA", "ASCULTA", "RESPIRATIE", "PRIORITATE",
                       "INTOARCE", "COBOARA", "LASA", "URCA"]
         self.k, self.t0, self.t_start, self.wait = 0, t, t, 0.0
         self.tries, self.path, self.t_plan = 0, np.zeros((0, 2)), -9.0
         self.samples: list[tuple[float, float, float]] = []
         self.lidar0, self.busy = None, 0.0
+        self.t_still: float | None = None  # de când stă nemișcat în fața victimei
         self.item = None
+        self.greet: float | None = None  # când se termină salutul
 
     @property
     def phase(self) -> str:
@@ -50,14 +52,18 @@ class Care:
         err = _wrap(target - yaw)
         if abs(err) < 0.2 or dt > TURN_MAX:
             return None
-        return float(np.clip(1.5 * err, -0.6, 0.6) if abs(err) > 0.35 else math.copysign(0.4, err))
+        return float(np.clip(1.8 * err, -0.9, 0.9) if abs(err) > 0.35 else math.copysign(0.4, err))
 
     def step(self, pose, t: float) -> tuple[float, float]:
         x, y, yaw = pose
         xy, dt, tr, log = np.array([x, y]), t - self.t0, self.tr, self.b.log
         to_victim = math.atan2(*(tr["pos"] - xy)[::-1])
         p = self.phase
+        if p in ("INTREABA", "ASCULTA", "RESPIRATIE"):
+            self._measure(x, y, t)
         if p == "APROPIERE":
+            if self.greet is None:  # salută din mers, cât se apropie
+                self.greet = t + self.body.say("r_salut")
             if t - self.t_plan > 1.0:
                 self.t_plan = t
                 self.path = self._route(xy)
@@ -67,7 +73,7 @@ class Care:
                 return 0.0, 0.0
             self.b.path = self.path
             vx, wz = self.b._follow(xy, yaw)  # noqa: SLF001
-            return min(vx, 0.3), wz
+            return min(vx, 0.45), wz
         if p == "SPRE_VICTIMA":
             wz = self._turn(to_victim, yaw, dt)
             if wz is None:
@@ -78,7 +84,7 @@ class Care:
             if self.wait == 0.0:
                 self.tries += 1
                 log("întreb victima dacă mă aude" if self.tries == 1 else "nu a răspuns; întreb din nou")
-                self.wait = self.body.say("r_salut" if self.tries == 1 else "r_asculta")
+                self.wait = max(self.greet - t, 0.02) if self.tries == 1 else self.body.say("r_asculta")
             elif dt >= self.wait:
                 self._next(t)
             return 0.0, 0.0
@@ -98,24 +104,11 @@ class Care:
                     self._next(t, "INTREABA")
                 else:
                     log("nu răspunde la două încercări")
+                    self.sensors.breath_sound(self.body, tr["pos"], 4.0)
                     self._next(t)
             return 0.0, 0.0
-        if p == "LINISTE":
-            if self.wait == 0.0:
-                if dt < self.busy:  # întâi se termină replicile
-                    return 0.0, 0.0
-                log(f"măsor respirația din mișcarea pieptului ({BREATH_TIME:.0f} s, nemișcat)")
-                self.wait = dt + max(QUIET_TIME, self.body.say("r_masor") if tr["raspunde"] else 0.0)
-            elif dt >= self.wait:
-                self.samples, self.lidar0 = [], self._ceiling(x, y)
-                self.sensors.breath_sound(self.body, tr["pos"], BREATH_TIME)
-                self._next(t)
-            return 0.0, 0.0
-        if p == "RESPIRATIE":
-            if dt >= len(self.samples) * BREATH_DT:
-                s = self.sensors.chest((x, y, 1.1), tr["pos"], t)
-                self.samples.append((dt, *(s if s else (0.0, 0.0))))
-            if dt >= BREATH_TIME:
+        if p == "RESPIRATIE":  # ce a mai rămas din măsurătoare după replici
+            if dt >= self.busy and t - self.t_still >= QUIET_TIME + BREATH_TIME:
                 self._next(t)
             return 0.0, 0.0
         if p == "PRIORITATE":
@@ -161,6 +154,20 @@ class Care:
                 self._next(t)
             return 0.0, 0.0
         return 0.0, 0.0
+
+    def _measure(self, x: float, y: float, t: float):
+        """Pieptul victimei, cât robotul stă pe loc: vorbitul și ascultatul nu opresc măsurătoarea."""
+        if self.t_still is None:
+            self.t_still = t
+        dt = t - self.t_still - QUIET_TIME
+        if dt < 0.0 or dt > BREATH_TIME:
+            return
+        if self.lidar0 is None:
+            self.b.log(f"măsor respirația din mișcarea pieptului, cât vorbesc ({BREATH_TIME:.0f} s, nemișcat)")
+            self.lidar0 = self._ceiling(x, y)
+        if dt >= len(self.samples) * BREATH_DT:
+            s = self.sensors.chest((x, y, 1.1), self.tr["pos"], t)
+            self.samples.append((dt, *(s if s else (0.0, 0.0))))
 
     def _ceiling(self, x, y) -> np.ndarray:
         return np.mean([self.sensors.overhead((x, y, 1.1)) for _ in range(12)], 0)  # media scade zgomotul la ~3 mm
