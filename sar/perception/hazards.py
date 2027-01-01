@@ -13,6 +13,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from sar.mechatronics.gas_chain import GasChain
+
 LEVELS = ("normal", "atenție", "pericol")
 
 
@@ -86,6 +88,7 @@ class Detector:
     """Senzorii de pe robot, cu jurnalul valorilor pentru raport."""
 
     def __init__(self, field: HazardField, seed: int = 0):
+        self.gas = GasChain(seed)  # metanul trece prin tot lanțul de măsură al senzorului
         self.field, self.rng = field, np.random.default_rng(seed)
         self.state = None
         self.value = np.zeros(3)
@@ -100,6 +103,7 @@ class Detector:
         self.state = true if self.state is None else self.state + (true - self.state) * (1 - np.exp(-dt / tau))
         sd = np.array([max(h.noise * s, 0.1 * h.floor) for h, s in zip(HAZARDS, self.state)])
         self.value = np.maximum(self.state + self.rng.normal(0, sd), 0.0)
+        self.value[0] = self.gas.step(float(self.state[0]), dt)
         self.t += dt
         self.rows.append((self.t, x, *self.value))
         new = []

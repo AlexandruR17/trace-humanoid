@@ -1,6 +1,6 @@
-"""Harta live în browser: un server mic, doar pe acest calculator (127.0.0.1), fără nimic de instalat.
+"""Interfața web a misiunii: un server mic, doar pe acest calculator (127.0.0.1), fără nimic de instalat.
 
-Pagina (`assets/web/index.html`) cere starea de câteva ori pe secundă și primește doar punctele și mesajele noi. Comenzile
+Paginile sunt în `assets/web`. Browserul cere starea de câteva ori pe secundă și primește doar punctele și mesajele noi. Comenzile
 (butoane sau voce) vin prin POST și sunt citite de misiune cu `take()`; serverul nu atinge niciodată simularea.
 """
 from __future__ import annotations
@@ -12,7 +12,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import numpy as np
 
-PAGE = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", "web", "index.html"))
+FOLDER = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", "web"))
+FILES = {"/": ("index.html", "text/html"), "/app.css": ("app.css", "text/css"), "/app.js": ("app.js", "text/javascript"),
+         "/harta.js": ("harta.js", "text/javascript"), "/grafice.js": ("grafice.js", "text/javascript")}
 PORT, TRIES = 8765, 10
 CELL = 0.06  # [m] un singur punct într-un cub de atât
 CHUNK, LIMIT = 6000, 150_000  # puncte trimise odată; puncte în total
@@ -26,8 +28,15 @@ class WebMap:
         self.log: list[dict] = []
         self.state: dict = {}
         self.orders: list[dict] = []
-        with open(PAGE, "rb") as f:
-            self.page = f.read()
+        self.rows: list[list] = []  # istoricul senzorilor, pentru grafice
+        self.columns: tuple = ()
+        self.cadre = b"{}"
+        self.photos: list[dict] = []
+        self.report: str | None = None
+        self.files = {}
+        for path, (name, kind) in FILES.items():
+            with open(os.path.join(FOLDER, name), "rb") as f:
+                self.files[path] = (f.read(), kind)
         web = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -42,21 +51,34 @@ class WebMap:
 
             def _send(self, code: int, body: bytes, kind: str = "application/json"):
                 self.send_response(code)
-                self.send_header("Content-Type", kind + "; charset=utf-8")
+                self.send_header("Content-Type", kind if kind.startswith("image") else kind + "; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
                 self.wfile.write(body)
 
+            def _file(self, path: str, kind: str):
+                try:
+                    with open(path, "rb") as f:
+                        self._send(200, f.read(), kind)
+                except OSError:  # Isaac nu a terminat încă de scris poza
+                    self._send(404, b"{}")
+
             def do_GET(self):  # noqa: N802
                 path, _, query = self.path.partition("?")
                 if not self._local():
                     self._send(403, b"{}")
-                elif path == "/":
-                    self._send(200, web.page, "text/html")
+                elif path in web.files:
+                    self._send(200, *web.files[path])
                 elif path == "/stare":
                     q = dict(p.split("=", 1) for p in query.split("&") if "=" in p)
-                    self._send(200, web.since(int(q.get("p", 0) or 0), int(q.get("l", 0) or 0)))
+                    self._send(200, web.since(int(q.get("p", 0) or 0), int(q.get("l", 0) or 0), int(q.get("h", 0) or 0)))
+                elif path == "/cadre":
+                    self._send(200, web.cadre)
+                elif path == "/raport" and web.report:
+                    self._file(web.report, "text/html")
+                elif path.startswith("/foto/") and path[6:].isdigit() and int(path[6:]) < len(web.photos):
+                    self._file(web.photos[int(path[6:])]["fisier"], "image/png")
                 else:
                     self._send(404, b"{}")
 
@@ -116,13 +138,21 @@ class WebMap:
             out, self.orders = self.orders, []
         return out
 
-    def since(self, p: int, n: int) -> bytes:
+    def track(self, columns, row):
+        """O linie nouă în istoricul senzorilor."""
+        with self.lock:
+            self.columns = columns
+            self.rows.append(row)
+
+    def since(self, p: int, n: int, h: int = 0) -> bytes:
         with self.lock:
             p = max(p, 0) * 4 if p * 4 <= len(self.points) else 0
             n = max(n, 0) if n <= len(self.log) else 0
+            h = max(h, 0) if h <= len(self.rows) else 0
             new = self.points[p:p + CHUNK * 4]
             data = {"de_la": p // 4, "puncte": new, "total": len(self.points) // 4, "jurnal_de_la": n, "jurnal": self.log[n:],
-                    "stare": self.state}
+                    "istoric_de_la": h, "istoric": self.rows[h:], "coloane": self.columns, "stare": self.state, "raport": bool(self.report),
+                    "foto": [{k: f[k] for k in ("text", "t")} for f in self.photos]}
             return json.dumps(data, ensure_ascii=False, default=float).encode()
 
     def close(self):

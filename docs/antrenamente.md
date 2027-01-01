@@ -1084,3 +1084,36 @@ curte drumul avea voie să se abată doar 1 m.
 Microsoft din mediul de lucru): conversia, filtrul și numele fișierelor.
 
 **În Isaac: netestat.** De urmărit: dacă politica de mers ține virajele mai dese, cărămizile mutate (rândul din consolă) și PDF-ul.
+
+### M20. Șase sisteme de senzori și interfața web cu mai multe pagini
+
+Forțele de contact, cuplurile și vitezele vin din fizica simulării. Zgomotul, derivele și parametrii senzorilor sunt modelate.
+
+| Sistem | Cum funcționează | Ce schimbă la robot |
+|---|---|---|
+| Forță în tălpi | 4 celule pe talpă; centrul de presiune din echilibrul tălpii | talpa încărcată care se mișcă > 0.3 m/s timp de 0.1 s = alunecare: viteză × 0.7, 1.5 s |
+| IMU + encodere | filtru Kalman extins, 6 stări (poziție, viteză, direcție, deriva giroscopului) | nimic: misiunea merge pe poziția din simulare, filtrul e doar comparat cu ea |
+| Motoare și baterie | I = τ/(Kt·N), pierderi R·I², model termic cu două mase; baterie 54 V | anunță la 70 °C, reduce viteza de la 90 °C |
+| Ultrasunete + cameră | ponderi 1/σ²; praful de după replică ascunde pixeli din camera de adâncime | viteză × 0.5 cât camera vede sub 25 % din pixeli |
+| Accelerometru pe placă | în pachetul lăsat la prima victimă; alarmă STA/LTA la unda P; frecvența proprie prin FFT | se oprește înainte de zguduitura puternică |
+| Lanț de gaz MQ-4 | Rs/R0 = 12·ppm^−0.36, divizor, filtru RC, ADC 12 biți, calibrare la 5000 ppm | valoarea calibrată e cea folosită pentru praguri |
+
+Verificare în afara Isaac (modelele singure, apoi misiunea completă cu un robot simplificat și o alunecare provocată):
+
+| Măsurătoare | Rezultat |
+|---|---|
+| Abaterea poziției după 40 m: filtru / doar encodere | ~0.2 m / ~3.2 m |
+| Alarme false ale accelerometrului | 0 în 90 de minute |
+| Avertizare înainte de zguduitură, 20 de încercări | 0.98–1.16 s |
+| Frecvența proprie înainte / după replică (scăderea de 6 % e pusă în model) | 6.8 / 6.4 Hz |
+| Gaz la 20 % LIE: eroare calibrat / necalibrat | sub 1 / peste 4 puncte procentuale |
+| Durata misiunii | 184 s (182 s fără senzorii de la bord) |
+| Senzorii de contact dispar în timpul misiunii | consola scrie „oprit”, misiunea continuă |
+
+Greșeli găsite la test: frecvența „dinainte” se măsura după zguduitură (3.1 Hz, adică chiar cutremurul), iar vibrația de fond ieșea
+mai mare decât cea declarată.
+
+**Interfața web**: misiune, hartă 3D, starea robotului, senzori, imagini, victime și raport; temă luminoasă și întunecată. Fără biblioteci externe.
+Serverul răspunde doar pe calculatorul local.
+
+**În Isaac: netestat.** De urmărit: anunțurile false de alunecare (mersul real are impact la fiecare pas) și temperaturile motoarelor.

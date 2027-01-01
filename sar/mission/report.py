@@ -182,6 +182,21 @@ def _shock(replica) -> str:
     return f'<tr><th>Replică seismică</th><td>la {_clock(replica["t"])} de la start; {text}</td></tr>'
 
 
+def equipment(d: dict) -> str:
+    """Secțiunea „Echipament și senzori”, adăugată la sfârșitul misiunii."""
+    e = d["erori"]
+    rows = [("Baterie", f"{d['baterie']:.0f} % rămas, {d['consum']:.0f} Wh consumați"),
+            ("Motoare", f"cel mult {d['motor_max']:.0f} °C; cel mai cald acum: {d['motor'].lower()}"),
+            ("Localizare fără GPS", f"abatere {_n(e['fuziune'], ' m', 2)} după {d['drum']:.0f} m (doar encodere: {_n(e['encodere'], ' m', 2)}; doar IMU: {_n(e['imu'], ' m', 0)})"),
+            ("Alunecări", str(d["alunecari"]))]
+    if d["avans"]:
+        rows.append(("Avertizare la replică", f"cu {_n(d['avans'], ' s')} înainte de zguduitură"))
+    if d["inainte"] and d["dupa"]:
+        rows.append(("Frecvența proprie a clădirii", f"{_n(d['inainte'], ' Hz')} înainte de replică, {_n(d['dupa'], ' Hz')} după: rigiditate mai mică"))
+    return ('<section class="keep"><h2>Echipament și senzori</h2><table>' + "".join(f"<tr><th>{a}</th><td>{_e(b)}</td></tr>" for a, b in rows)
+            + '</table><p class="muted">Parametrii motoarelor și ai bateriei sunt estimați.</p></section>')
+
+
 def _ground(found) -> str:
     """Obstacolele de pe jos, recunoscute de robot cu camera de adâncime."""
     if not found:

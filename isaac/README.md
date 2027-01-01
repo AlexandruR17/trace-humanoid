@@ -133,12 +133,13 @@ răsturnată, victima cu picioarele sub o placă, doi salvatori. Robotul și sen
 din `site.py`, neschimbate. Modelele și texturile sunt ale NVIDIA și se descarcă de pe serverul lor la prima rulare (nu
 sunt în repo). `--decor simplu` revine la piesele colorate.
 
-**Harta live și vocea.** La pornire se deschide în browser `http://127.0.0.1:8765/`, doar pe acest calculator: clădirea desenată din
+**Interfața web, harta și vocea.** Șase pagini: misiune, hartă 3D, starea robotului, senzori, imagini, victime și raport. Merg fără internet; doar
+recunoașterea vocală are nevoie de el. La pornire se deschide în browser `http://127.0.0.1:8765/`, doar pe acest calculator: clădirea desenată din
 punctele scanate de dronă și de robot, victimele, pericolele, jurnalul și comenzile. Microfonul e oprit până apeși butonul sau tasta
 `M` și se oprește la fel. Vocea merge în Chrome sau Edge și cere internet: browserul trimite sunetul la serviciul lui de recunoaștere.
 Exemple: „oprește-te”, „continuă”, „câte victime ai găsit?”, „e periculos?”, „unde ești?”, „arată salvatorul”. Toate există și ca butoane.
 
-Opțiuni: `--fara_web`, `--fara_drona`, `--fara_replica`.
+Opțiuni: `--fara_bord` (fără modelele de tălpi, motoare, baterie, localizare și vibrații), `--fara_web`, `--fara_drona`, `--fara_replica`.
 
 **Obstacole pe jos.** Pe traseu sunt cărămizi și bucăți de beton libere: au masă și frecare și se mișcă dacă sunt lovite. Robotul
 le vede cu camera de adâncime, le măsoară și le ocolește (chenar portocaliu în „Camera robotului”). La final, consola spune câte a
