@@ -85,3 +85,26 @@ def test_report_is_one_page_with_everything():
     for word in ("ROȘU", "GALBEN", "gol foarte jos", "expert", "TRACE-20270101-1000", "SIMULARE", "Foto F2", "cadru indisponibil", "01:05"):
         assert word.lower() in html.lower()
     assert "http://" not in html.replace("http://www.w3.org", "")
+
+
+def test_hazards_follow_the_room():
+    from types import SimpleNamespace
+
+    from sar.perception.hazards import CO, GAS, RAD, Detector, HazardField
+
+    cfg = SimpleNamespace(crouch_x=(-10.0, -5.5), crawl_x=(-4.5, -0.5), room_x=(-0.5, 7.5), room2_x=(7.75, 12.5), room_half_width=2.5)
+    det = Detector(HazardField(cfg))
+    alerts = []
+    for x in np.r_[np.arange(-17, 4, 0.1), np.full(150, 4.0), np.arange(4, 9.5, 0.1), np.full(150, 9.5)]:
+        alerts += [(h.key, level) for h, level, _ in det.step(x, 0.3, 0.2)]
+    room1, room2, yard = det.between(0, 7.5), det.between(7.8, 12), det.between(-17, -10)
+    assert room1["gaz"] > 2 * room2["gaz"] and room2["co"] > room1["co"] and room2["rad"] > RAD.warn > room1["rad"]
+    assert all(h.level(yard[h.key]) == 0 for h in (GAS, CO, RAD))
+    assert len(alerts) == len(set(alerts)) and ("gaz", 1) in alerts and ("rad", 1) in alerts
+    for h in (GAS, CO, RAD):  # bara crește cu valoarea și trece prin praguri unde sunt desenate
+        fills = [h.fill(v) for v in np.linspace(0, 3 * h.danger, 200)]
+        assert all(b >= a for a, b in zip(fills, fills[1:])) and fills[0] == 0 and fills[-1] <= 1
+        assert h.fill(h.warn) == pytest.approx(0.5) and h.fill(h.danger) == pytest.approx(0.85)
+    risk = assess([dict(z) for z in ZONES], None, det)
+    assert risk["zone"][4]["puncte"] > assess(ZONES, None)["zone"][4]["puncte"]
+    assert any("gaz" in m for m in risk["zone"][4]["masuri"])

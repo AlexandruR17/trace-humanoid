@@ -19,6 +19,7 @@ Taste (în fereastra Isaac):
   1  urmărire din spate        2  urmărire laterală (secțiune)        3  de sus (secțiune)
   V  blocul întreg / în secțiune
   L  lanterna pornită / oprită
+  I  lumina din interior pornită / oprită       + / −  mai multă / mai puțină
 """
 from __future__ import annotations
 
@@ -31,7 +32,7 @@ import trimesh
 CONCRETE = (0.58, 0.56, 0.53)
 HELP = (
     "[TRACE] cameră:  C = urmărire / cameră liberă   1 = din spate   2 = lateral   3 = de sus   "
-    "V = bloc întreg / secțiune   L = lanternă"
+    "V = bloc întreg / secțiune   L = lanternă   I = lumină interior   +/- = mai multă / mai puțină"
 )
 
 
@@ -50,7 +51,8 @@ def _write_mesh(stage, path: str, mesh: trimesh.Trimesh, color):
 class MissionViewer:
     def __init__(self, env, meshes_world: list[trimesh.Trimesh], floor_size: tuple[float, float],
                  follow: bool = True, cut_y: float = -1.55, cut_z: float = 0.6, site_cfg=None, city_cfg=None,
-                 pov: bool = True, thermal: bool = False, rescuers: bool = True):
+                 pov: bool = True, thermal: bool = False, rescuers: bool = True,
+                 light: float = 1.0):
         import carb  # noqa: PLC0415
         import omni.appwindow  # noqa: PLC0415
         from pxr import Gf, UsdGeom  # noqa: PLC0415
@@ -120,6 +122,23 @@ class MissionViewer:
 
         self.lamp = Headlamp(stage)
 
+        # --- lumină moale sub plăci și în camere, ca interiorul să se vadă pe filmare
+        self.inside, self.light, self.light_on = [], light, light > 0
+        if thermal:
+            from .mission_env_cfg import SITE  # noqa: PLC0415
+
+            self._interior(stage, SITE)
+
+        # --- barele cu pericole (gaz, CO, radiații)
+        self.bars = None
+        if thermal:
+            from .hazard_panel import HazardPanel  # noqa: PLC0415
+
+            try:
+                self.bars = HazardPanel()
+            except Exception as e:  # noqa: BLE001
+                print(f"[TRACE] barele cu pericole nu s-au putut deschide ({type(e).__name__}: {e})")
+
         # --- camera de pe capul robotului, în dreapta ferestrei
         self.robot_view = None
         if pov:
@@ -136,6 +155,31 @@ class MissionViewer:
         self._sub = self._input.subscribe_to_keyboard_events(self._keyboard, self._on_key)
         self._carb = carb
         print(HELP)
+
+    def _interior(self, stage, cfg):
+        """Panouri de lumină lipite de tavan; panourile nu se văd, doar lumina lor."""
+        from pxr import Gf, Sdf, UsdLux  # noqa: PLC0415
+
+        (a0, a1), (b0, b1), (r0, r1), (s0, s1) = cfg.crouch_x, cfg.crawl_x, cfg.room_x, cfg.room2_x
+        step = (r1 - r0) / 3
+        panels = [((a0 + a1) / 2, a1 - a0 - 0.6, 1.4, cfg.crouch_clearance, 330.0), ((b0 + b1) / 2, b1 - b0 - 0.5, 1.4, cfg.crawl_clearance, 260.0)]
+        panels += [(r0 + (i + 0.5) * step, 1.6, 2.2, cfg.room_height, 900.0) for i in range(3)]
+        panels += [(s0 + (i + 0.5) * (s1 - s0) / 2, 1.5, 2.2, cfg.room_height, 900.0) for i in range(2)]
+        for i, (x, sx, sy, z, power) in enumerate(panels):
+            lamp = UsdLux.RectLight.Define(stage, f"/World/TraceVisual/interior/panou_{i}")  # bate spre −z, în jos
+            lamp.CreateWidthAttr(sx)
+            lamp.CreateHeightAttr(sy)
+            lamp.CreateColorAttr(Gf.Vec3f(1.0, 0.96, 0.90))
+            lamp.CreateIntensityAttr(power * self.light)
+            lamp.GetPrim().CreateAttribute("visibleInPrimaryRay", Sdf.ValueTypeNames.Bool).Set(False)
+            lamp.AddTranslateOp().Set(Gf.Vec3d(x, 0.0, z - 0.03))
+            self.inside.append((lamp, power))
+
+    def _set_light(self, light: float, on: bool):
+        self.light, self.light_on = light, on
+        for lamp, power in self.inside:
+            lamp.GetIntensityAttr().Set(power * light if on else 0.0)
+        print(f"[TRACE] lumina din interior: {f'{light:.2f}' if on else 'oprită'}")
 
     def wait_loaded(self, timeout: float = 300.0):
         """Desenează cadre fără să miște fizica până se încarcă materialele, ca misiunea să nu pornească blocată."""
@@ -195,6 +239,12 @@ class MissionViewer:
             self.cut = not self.cut
         elif k == "L":
             self.lamp.toggle()
+        elif k == "I":
+            self._set_light(self.light or 1.0, not self.light_on)
+        elif k in ("EQUAL", "NUMPAD_ADD"):
+            self._set_light(min((self.light or 0.5) * 1.4, 20.0), True)
+        elif k in ("MINUS", "NUMPAD_SUBTRACT"):
+            self._set_light(self.light / 1.4, True)
         else:
             return True
         self._apply_cut()

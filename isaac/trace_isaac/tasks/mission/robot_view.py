@@ -9,6 +9,7 @@ import math
 
 import numpy as np
 
+from .hazard_panel import TITLE as BARS
 from .search import HFOV, PITCH
 
 CAMERA = "/World/TraceVisual/camera_robot"
@@ -88,8 +89,12 @@ class RobotView:
             pov.dock_in(main, ui.DockPosition.RIGHT, SHARE)
             await app.next_update_async()
             if self.ir_window is not None:
-                ui.Workspace.get_window(TITLE_IR).dock_in(pov, ui.DockPosition.BOTTOM, 0.5)
+                ir, bars = ui.Workspace.get_window(TITLE_IR), ui.Workspace.get_window(BARS)
+                ir.dock_in(pov, ui.DockPosition.BOTTOM, 0.6 if bars else 0.5)
                 await app.next_update_async()
+                if bars:
+                    bars.dock_in(ir, ui.DockPosition.BOTTOM, 0.47)
+                    await app.next_update_async()
             main.focus()
         except Exception as e:  # noqa: BLE001
             print(f"[TRACE] fereastra „{TITLE}” nu s-a putut lipi în dreapta ({type(e).__name__}: {e}); trage-o cu mouse-ul")

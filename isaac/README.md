@@ -151,6 +151,9 @@ Robotul știe doar unde e intrarea. Ajuns în camere, face singur restul:
    evacuării, drumul și riscul clădirii pe zone, cu măsuri pentru salvatori;
 7. **salvatorii intră**: montează popi sub plăci și merg pe drumul trimis, întâi la victima cu prioritate roșie.
 
+Sub imaginea termică, fereastra „Pericole pentru om” are trei bare: gaz metan, monoxid de carbon și radiații. Se umplu după camera
+în care e robotul și devin galbene la pragul de atenție și roșii la cel de pericol; robotul anunță cu voce. Valorile sunt simulate.
+
 Robotul poartă o vestă și o cască în culorile IGSU (costum de proiect, fără emblema oficială). Vocea și sunetele se redau pe
 Windows, doar în timp real; sursele lor sunt în `trace_isaac\assets\sunete\SURSE.md`. Opțiuni: `--fara_sunet`,
 `--fara_salvatori`. Salvatorii apar doar cu decorul realist.
@@ -202,5 +205,7 @@ sol, spațiul liber, viteza reală și comanda. Aceleași coloane se scriu la fi
 | `3` | urmărire de sus, cu blocul în secțiune |
 | `V` | blocul întreg / în secțiune |
 | `L` | lanterna de pe casca robotului pornită / oprită |
+| `I` | lumina din interior pornită / oprită |
+| `+` / `-` | mai multă / mai puțină lumină în interior (la pornire: `--lumina 2`) |
 
 Secțiunea e doar vizuală: fizica și scanerele robotului folosesc în continuare blocul întreg.

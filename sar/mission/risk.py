@@ -11,6 +11,9 @@ import math
 
 import numpy as np
 
+from ..perception.hazards import HAZARDS
+from ..perception.hazards import LEVELS as HAZARD_LEVELS
+
 LEVELS = ("mediu", "ridicat", "foarte ridicat")
 OPEN = 2.6  # [m] mai sus de atât nu mai e tavanul parterului, ci golul spre etajele căzute
 BINS = ((0.9, "târâre"), (1.45, "ghemuit"), (99.0, "în picioare"))
@@ -116,8 +119,17 @@ def _m(x, unit: str = " m") -> str:
     return f"{x}".replace(".", ",") + unit
 
 
-def assess(zones: list[dict], stability: list[dict] | None = None) -> dict:
-    """Adaugă fiecărei zone `puncte`, `risc`, `motive`, `masuri` și întoarce evaluarea întregului drum."""
+HAZARD_DO = {
+    "gaz": "se închid gazul și curentul, se aerisește; fără scântei, motoare sau telefoane",
+    "co": "aparat de respirat izolant",
+    "rad": "dozimetru la fiecare salvator, timp scurt în zonă; se cheamă echipa CBRN",
+}
+
+
+def assess(zones: list[dict], stability: list[dict] | None = None, detector=None) -> dict:
+    """Adaugă fiecărei zone `puncte`, `risc`, `motive`, `masuri` și întoarce evaluarea întregului drum.
+
+    `detector`: `sar.perception.hazards.Detector`, cu valorile măsurate pe traseu (gaz, CO, radiații)."""
     done, rooms = [], 0
     for i, z in enumerate(zones):
         pts, why, do = 0, [], []
@@ -144,10 +156,14 @@ def assess(zones: list[dict], stability: list[dict] | None = None) -> dict:
         rule(z["atarna"] > 0.08, 2, "plăci rupte care atârnă lateral", "acces doar pe axa intrării, zona laterală închisă")
         rule(covered and h >= 1.45, 1, "etaje căzute deasupra; tavanul e întreg", "se lucrează lângă pereți, cu ieșirea liberă")
         rule(not covered and i > 0, 3, "fisură deschisă spre etajele căzute: pot cădea bucăți", "se trece repede, cu casca pusă")
+        hazards = detector.between(z["x0"], z["x1"]) if detector is not None else None
+        for q in HAZARDS if hazards else ():
+            v = hazards[q.key]
+            rule(q.level(v) > 0, q.level(v), f"{q.name.lower()}: {q.text(v)} ({HAZARD_LEVELS[q.level(v)]})", HAZARD_DO[q.key])
         level = LEVELS[0 if pts <= 2 else 1 if pts <= 5 else 2]
         name = {"cer liber": "curtea" if i == 0 else "fisura", "ghemuit": "gol jos", "târâre": "gol foarte jos"}.get(z["fel"])
         rooms += name is None
-        done.append({**z, "nume": name or f"camera {rooms}", "puncte": pts, "risc": level, "motive": why, "masuri": do})
+        done.append({**z, "nume": name or f"camera {rooms}", "puncte": pts, "risc": level, "pericole": hazards, "motive": why, "masuri": do})
     worst = max(done, key=lambda z: z["puncte"]) if done else None
     stability = stability or []
     moved = max((s["deplasare_mm"] for s in stability), default=None)

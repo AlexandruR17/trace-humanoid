@@ -4,7 +4,7 @@
 
 | Fișiere | Model | Licență |
 |---|---|---|
-| `r_*` (robotul), `s_*` (salvatorii) | Piper `ro_RO-mihai-medium` | setul de date: CC0 |
+| `r_*` (robotul, inclusiv alertele `r_gaz`, `r_co`, `r_rad`), `s_*` (salvatorii) | Piper `ro_RO-mihai-medium` | setul de date: CC0 |
 | `v_ajutor` (victima 1) | Coqui VITS `ro/cv`, de Neon.ai | BSD-3-Clause |
 
 **Celelalte** sunt înregistrări reale de pe Freesound, luate din setul [ESC-50](https://github.com/karolpiczak/ESC-50)

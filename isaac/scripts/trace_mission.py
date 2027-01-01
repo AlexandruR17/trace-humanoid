@@ -21,7 +21,7 @@ Rulare (din C:\\dev\\IsaacLab):
     uv run --extra isaacsim python C:\\dev\\trace-humanoid\\isaac\\scripts\\trace_mission.py --viz kit physics=isaacsim_physx
   opțiuni: --scene coridor (scena simplă de test), --free_camera (cameră liberă),
            --decor simplu (fără texturi și modele NVIDIA, mai ușor pentru placa video),
-           --fara_sunet, --fara_salvatori
+           --fara_sunet, --fara_salvatori, --lumina 2 (interior mai luminos; în fereastră: tastele I, +, −)
 
 La final, traseul (timp, mod, poziție, spațiu liber, comenzi) e salvat în logs/trace_mission/<data_ora>.csv.
 """
@@ -59,6 +59,7 @@ parser.add_argument("--max_time", type=float, default=540.0, help="durata maxim�
 parser.add_argument("--fara_pov", action="store_true", help="fără fereastra cu camera robotului (mai ușor pentru placa video)")
 parser.add_argument("--fara_sunet", action="store_true", help="fără voce și sunete")
 parser.add_argument("--fara_salvatori", action="store_true", help="misiunea se oprește la raport, fără intrarea salvatorilor")
+parser.add_argument("--lumina", type=float, default=1.0, help="lumina din interior: 1 = normală, 2 = dublă, 0 = doar lanterna")
 add_launcher_args(parser)
 args_cli, hydra_overrides = parser.parse_known_args()
 
@@ -78,6 +79,7 @@ import isaaclab.utils.math as math_utils  # noqa: E402
 from isaaclab_tasks.utils import parse_env_cfg  # noqa: E402
 
 from sar.mission.report import build as build_report  # noqa: E402
+from sar.perception.hazards import Detector, HazardField  # noqa: E402
 from sar.mission.risk import RouteSurvey, assess  # noqa: E402
 from trace_isaac.quad_gait import QuadGait  # noqa: E402
 import trace_isaac.tasks  # noqa: E402, F401  (înregistrează TRACE-G1-Mission)
@@ -130,6 +132,7 @@ RISE_TIMEOUT = 5.0  # [s] dacă nu reușește să se ridice și tavanul e jos, r
 SEARCH_X = 0.9  # [m, în lume] de aici începe căutarea: robotul a trecut de placa joasă și e în prima cameră
 SENSE_DT = 0.5  # [s] între două cadre termice
 HEAD = (0.06, 0.0, 0.43)  # [m] camera, față de trunchi
+HAZARD_DT = 0.2  # [s] între două măsurători de gaz, CO și radiații
 SURVEY_DT = 0.25  # [s] între două măsurători ale tavanului pentru evaluarea clădirii
 RADIO_WAIT = 3.0  # [s] de la raport până răspund salvatorii prin stație
 CREAK = (18.0, 40.0)  # [s] pauza dintre două trosnete ale clădirii
@@ -262,7 +265,8 @@ def main():
         obs, _ = env.reset()
         viewer = MissionViewer(env, *scene_meshes(args_cli.scene), follow=not args_cli.free_camera,
                                site_cfg=site_cfg, city_cfg=env_cfg.scene.city.spawn if site_cfg else None,
-                               pov=not args_cli.fara_pov, thermal=search, rescuers=not args_cli.fara_salvatori)
+                               pov=not args_cli.fara_pov, thermal=search, rescuers=not args_cli.fara_salvatori,
+                               light=max(args_cli.lumina, 0.0))
         for name, pol in policies.items():  # verificare de dimensiuni înainte de start
             try:
                 with torch.inference_mode():
@@ -284,7 +288,7 @@ def main():
         origin = env.scene.env_origins[0]
         goal = origin + torch.tensor(env_cfg.victim_offset, device=dev)
         corridor_y = origin[1].item()
-        sensors = brain = survey = drops = body = None
+        sensors = brain = survey = drops = body = detector = None
         audio = Audio(enabled=not args_cli.fara_sunet and not args_cli.no_real_time)
         height_cmd = env.command_manager.get_term("base_height")
         h_nominal = height_cmd.cfg.nominal_height
@@ -294,6 +298,7 @@ def main():
 
             sensors = SensorHead(SITE_CFG)
             survey = RouteSurvey(sensors.dome, FAR)
+            detector = Detector(HazardField(SITE_CFG))
             try:
                 from trace_isaac.tasks.mission.uniform import Drops  # noqa: PLC0415
 
@@ -351,7 +356,7 @@ def main():
             return x, corridor_y if x < goal[0].item() else goal[1].item()
 
         t_sense, t_turn, yaw_turn = -9.0, 0.0, 0.0
-        t_survey, t_report, t_creak, route = -9.0, None, 30.0, []
+        t_survey, t_report, t_creak, route, t_hazard = -9.0, None, 30.0, [], -9.0
         radio, arrived, rescued = False, False, False
         foot_low = [True, True]
         rng = np.random.default_rng()
@@ -383,7 +388,7 @@ def main():
         def make_report():
             """Raportul pentru salvatori: starea victimelor, drumul și riscul pe zone. JSON și pagină HTML."""
             found = brain.report()
-            risk = assess(survey.zones(brain.doorways()), brain.stability)
+            risk = assess(survey.zones(brain.doorways()), brain.stability, detector)
             exits = brain.rescue_paths(brain.entry, pose)
             print("[TRACE] raport pentru salvatori (x, y în metri, față de centrul blocului):")
             for r in found:
@@ -474,6 +479,15 @@ def main():
                         viewer.robot_view.show_thermal(frame["img"])
                     if brain is not None and state == "MERS" and not brain.done:
                         brain.see(frame, pose, t)
+                if detector is not None and t - t_hazard >= HAZARD_DT - 1e-6:
+                    t_hazard = t
+                    for q, level, v in detector.step(pose[0], pose[1], HAZARD_DT):
+                        tell(f"{'PERICOL' if level == 2 else 'atenție'}: {q.name.lower()} {q.text(v)}")
+                        audio.play("bip", 0.8)
+                        if level == 1:
+                            audio.say(f"r_{q.key}")
+                    if viewer.bars is not None:
+                        viewer.bars.show(detector.field.room(pose[0]), detector.value, t)
                 if survey is not None and t_report is None and t - t_survey >= SURVEY_DT - 1e-6:
                     t_survey = t
                     survey.add(head, sensors.overhead(head))

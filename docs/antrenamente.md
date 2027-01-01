@@ -918,7 +918,11 @@ reali. Vocile sunt sintetizate. Salvatorii sunt doar vizuali, fără fizică. Ri
 una color și una termică), jurnal și locuri pentru semnături, marcat „exercițiu – simulare”. Lanterna e pe casca robotului; capul
 ei se înclină, ca să lumineze înainte și în patru labe. Doar desenată: masa ei nu e în fizică. Verificat cu același robot simplificat.
 
-**În Isaac: netestat.** De urmărit: salvarea fotografiilor, lumina lanternei, mersul cu politica învățată și 0.5 kg pe spate, căderea pachetului, sunetul pe Windows,
+**Tot la 1.01.2027:** lumină moale sub plăci și în camere (doar pentru vizibilitate, reglabilă) și un detector de pericole cu trei
+bare: metan, monoxid de carbon, radiații. Concentrațiile sunt inventate, pe încăperi, cu câte o sursă locală; senzorii au întârziere
+și zgomot. Valorile intră în raport și în punctajul de risc al zonei.
+
+**În Isaac: netestat.** De urmărit: cât de luminos e interiorul, fereastra cu bare, salvarea fotografiilor, lumina lanternei, mersul cu politica învățată și 0.5 kg pe spate, căderea pachetului, sunetul pe Windows,
 fluiditatea.
 
 ## Politicile finale folosite în proiect

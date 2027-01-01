@@ -4,7 +4,11 @@ from __future__ import annotations
 import html
 import re
 
+from ..perception.hazards import HAZARDS
+from .risk import HAZARD_DO
+
 COLORS = {"mediu": "#e0a100", "ridicat": "#d9581c", "foarte ridicat": "#b3161b"}
+GAUGE = ("#2f8f4a", "#e0a100", "#b3161b")
 TRIAGE = {"roșu": "#b3161b", "galben": "#e0a100"}
 
 CSS = """
@@ -26,7 +30,8 @@ figure{margin:0}figure .im{position:relative;border:1px solid #6c7683;background
 figure img{display:block;width:100%;height:100%;object-fit:cover}.im svg{position:absolute;inset:0;height:100%}
 figcaption{font-size:13px;margin-top:4px}.none{color:#cfd6de;display:flex;height:100%;align-items:center;justify-content:center;font-size:13px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px 16px}.victim{margin-top:16px}.victim h3{font-size:15px;margin:0 0 6px}
-.victim table{margin-top:8px}.log td:first-child{white-space:nowrap;width:84px;font-variant-numeric:tabular-nums}
+.victim table{margin-top:8px}.bar{position:relative;height:9px;background:#dde2e8;margin-top:4px;min-width:110px}.bar i{display:block;height:100%}.bar s{position:absolute;top:-2px;height:13px;width:2px;background:#14181d}
+.log td:first-child{white-space:nowrap;width:84px;font-variant-numeric:tabular-nums}
 .sign{display:grid;grid-template-columns:1fr 1fr 1fr;gap:26px;margin-top:22px;break-inside:avoid}.sign b{display:block}.sign i{display:block;border-bottom:1px solid #14181d;height:46px;margin-bottom:4px}
 footer{margin-top:26px;border-top:1px solid #9aa4b0;padding-top:8px}
 @media(max-width:640px){.page{padding:22px 16px;margin:0}.grid,.sign{grid-template-columns:1fr}.top{flex-wrap:wrap}.id th{width:120px}}
@@ -137,6 +142,21 @@ def _clock(t: float) -> str:
     return f"{int(t) // 60:02d}:{int(t) % 60:02d}"
 
 
+def _gauges(zones) -> str:
+    """Tabelul cu gaz, CO și radiații pe zone, cu aceleași bare ca pe ecranul operatorului."""
+    def cell(q, v):
+        return (f'<td>{_e(q.text(v))}<div class="bar"><i style="width:{100 * q.fill(v):.0f}%;background:{GAUGE[q.level(v)]}"></i>'
+                '<s style="left:50%"></s><s style="left:85%"></s></div></td>')
+
+    rows = "".join(f'<tr><td><b>{i}</b></td><td>{_e(z["nume"])}</td>{"".join(cell(q, z["pericole"][q.key]) for q in HAZARDS)}</tr>'
+                   for i, z in enumerate(zones, 1) if z.get("pericole"))
+    if not rows:
+        return ""
+    limits = "; ".join(f"{q.name.lower()} {q.warn:g} și {q.danger:g} {q.unit}" for q in HAZARDS)
+    return (f'<div class="scroll"><table><tr><th>Nr.</th><th>Zona</th>{"".join(f"<th>{_e(q.name)}</th>" for q in HAZARDS)}</tr>{rows}</table>'
+            f'</div><p class="muted">Liniile de pe bare sunt pragurile de atenție și de pericol: {_e(limits)}. Valori simulate.</p>')
+
+
 def _image(src, mark=None, label="", alt="") -> str:
     if not src:
         return '<div class="im"><div class="none">cadru indisponibil</div></div>'
@@ -161,6 +181,8 @@ def build(when, risk: dict, found: list[dict], path: list, grid, exits: list[dic
     for i, z in sorted(enumerate(zones, 1), key=lambda k: -k[1]["puncte"]):
         for m in z["masuri"]:
             measures.setdefault(m, []).append(i)
+    first = list(HAZARD_DO.values())  # întâi aerul și radiațiile, apoi structura
+    measures = dict(sorted(measures.items(), key=lambda k: first.index(k[0]) if k[0] in first else len(first)))
 
     def zone_of(x):
         near = min(enumerate(zones, 1), key=lambda k: max(k[1]["x0"] - x, x - k[1]["x1"], 0), default=None)
@@ -220,12 +242,13 @@ def build(when, risk: dict, found: list[dict], path: list, grid, exits: list[dic
          + "</ul>"),
         ("Starea clădirii, pe zone", f"""<div class="scroll">{_section(zones, path, victims)}</div><div class="scroll"><table>
 <tr><th>Nr.</th><th>Zona</th><th>Înălțime</th><th>Lățime</th><th>Sprijin</th><th>Risc</th><th>Constatări</th></tr>{rows_z}</table></div>"""),
+        ("Gaz, monoxid de carbon și radiații", gauges) if (gauges := _gauges(zones)) else None,
         ("Fotografii pe traseu", f'<div class="grid">{shots}</div>') if shots else None,
         ("Planul camerelor și drumul de acces", f"""<div class="scroll">{_plan(grid, path, found, exits, photos)}</div>
 <p class="muted">Alb = văzut liber, gri închis = obstacol, gri deschis = nevăzut. Linie albastră = drumul robotului; linie întreruptă =
 drumul propus până la fiecare victimă; F = locul fotografiei. Coordonatele sunt față de centrul blocului; x crește spre interior.</p>"""),
         ("Jurnalul misiunii", f'<table class="log"><tr><th>Timp</th><th>Eveniment</th></tr>{steps}</table>') if steps else None,
-        ("Limitele evaluării", f'<p>{_e(risk["nota"])}</p><p>Răspunsul victimelor, respirația și distanțele provin din simulare.</p>'),
+        ("Limitele evaluării", f'<p>{_e(risk["nota"])}</p><p>Răspunsul victimelor, respirația, distanțele, gazele și radiațiile provin din simulare.</p>'),
     ]
     body = "".join(f"<section><h2>{i}. {title}</h2>{text}</section>" for i, (title, text) in enumerate(filter(None, sections), 1))
     nr = when.strftime("TRACE-%Y%m%d-%H%M")
@@ -238,7 +261,7 @@ drumul propus până la fiecare victimă; F = locul fotografiei. Coordonatele su
 <table class="id"><tr><th>Către</th><td>Comandantul intervenției, echipa de salvare</td></tr>
 <tr><th>Obiectiv</th><td>Bloc de locuințe prăbușit parțial (cartier simulat)</td></tr>
 <tr><th>Durata recunoașterii</th><td>{int(duration) // 60} min {int(duration) % 60} s</td></tr>
-<tr><th>Mijloace folosite</th><td>cameră color, cameră termică, măsurători de distanță, microfoane</td></tr></table>
+<tr><th>Mijloace folosite</th><td>cameră color, cameră termică, măsurători de distanță, microfoane, detector de gaze și radiații</td></tr></table>
 {body}
 <div class="sign"><div>Întocmit<i></i><b>Robotul TRACE</b>generat automat</div><div>Verificat<i></i><b>Operatorul robotului</b>nume, semnătură</div>
 <div>Luat la cunoștință<i></i><b>Comandantul intervenției</b>nume, semnătură</div></div>
