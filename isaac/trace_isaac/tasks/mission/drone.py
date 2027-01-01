@@ -1,6 +1,11 @@
-"""Drona de recunoaștere: decolează la start, înconjoară blocul și îl scanează de sus, cât robotul străbate curtea.
+"""Drona de recunoaștere, partenera robotului: vede de sus ce el nu poate vedea de dedesubt.
 
-Doar vizual (nu are fizică). Punctele scanate apar pe harta din browser, înaintea celor văzute de robot în interior.
+1. Decolează la start și înconjoară blocul; punctele scanate apar pe harta din browser.
+2. Trece peste acoperiș și caută locuri lăsate (`weak_spot`). Robotul primește locul: nu rămâne sub el la o replică sau la „stop”.
+3. Stă deasupra robotului, ca releu radio, și după o replică măsoară din nou acoperișul; robotul pornește abia după ce primește rezultatul.
+4. După raport însoțește primul salvator.
+
+Nu are fizică, dar măsurătorile sunt raze trimise prin scenă, cu zgomot, nu valori scrise dinainte.
 """
 from __future__ import annotations
 
@@ -12,6 +17,37 @@ import trimesh
 ROOT = "/World/TraceVisual/drona"
 CLIMB, SHOT = 1.5, 11.0  # [s] decolarea; cât o urmărește camera principală la început
 SCAN_DT, SCAN_FAR = 0.25, 30.0
+LAP_END = 14.0  # [s] s-a terminat turul; urmează acoperișul
+OVER = 2.2  # [m] cât stă deasupra acoperișului
+SPEED, ACCEL = 4.5, 4.0  # [m/s], [m/s²]
+REACH = 4.0  # [m] cât de departe poate fi drona ca să măsoare acoperișul de deasupra robotului
+NOISE = 0.015  # [m] zgomotul unei distanțe măsurate
+BIN, SAG = 0.25, 0.35  # [m] lățimea unei felii de acoperiș; cât de lăsat e un loc ca să conteze
+
+
+def weak_spot(points) -> dict | None:
+    """Cel mai lăsat loc din acoperiș, de-a lungul drumului robotului: {x0, x1, adancime}, sau None dacă e drept."""
+    p = np.asarray(points, float).reshape(-1, 3)
+    p = p[np.abs(p[:, 1]) < 1.5]
+    if len(p) < 50:
+        return None
+    bins = np.floor(p[:, 0] / BIN).astype(int)
+    xs = [b for b in range(bins.min(), bins.max() + 1) if (bins == b).sum() >= 3]
+    z = np.array([np.median(p[bins == b, 2]) for b in xs])
+    sag = np.median(z) - z
+    low = [b for b, s in zip(xs, sag) if s > SAG]
+    groups: list[list[int]] = []
+    for b in low:
+        if groups and b - groups[-1][-1] <= 2:
+            groups[-1].append(b)
+        else:
+            groups.append([b])
+    groups = [g for g in groups if g[0] > xs[0] + 4 and g[-1] < xs[-1] - 4]  # marginile blocului sunt oricum rupte
+    if not groups:
+        return None
+    worst = max(groups, key=lambda g: max(sag[xs.index(b)] for b in g))
+    return {"x0": round(worst[0] * BIN, 2), "x1": round((worst[-1] + 1) * BIN, 2),
+            "adancime": round(float(max(sag[xs.index(b)] for b in worst)), 2)}
 
 
 def path(t: float, center, radius, top: float, start) -> tuple[np.ndarray, float]:
@@ -79,11 +115,37 @@ class Drone:
         self.rays = np.stack([np.sin(tilt) * np.cos(az), np.sin(tilt) * np.sin(az), -np.cos(tilt)], -1).reshape(-1, 3)
         self.t, self.t_scan, self.pos, self.yaw = 0.0, 0.0, np.array([*start, 0.12]), 0.0
         self.rng = np.random.default_rng(1)
-        self._place()
+        self.front, self.back = float(lo[0]), float(hi[0])
+        self.vel, self.job = np.zeros(3), "tur"  # „tur”, „acoperis”, „releu”
+        self.cloud: list[np.ndarray] = []
+        self.weak: dict | None = None
+        self.surveyed = False  # a terminat acoperișul; `weak` e valabil
+        self._place(0.02, None)
 
-    def _place(self):
-        p, yaw = path(self.t, self.center, self.radius, self.top, self.start)
-        v = (p - self.pos) / 0.02
+    def _place(self, dt, follow):
+        if self.job == "tur" and self.t < LAP_END:
+            p, yaw = path(self.t, self.center, self.radius, self.top, self.start)
+            self.vel = (p - self.pos) / dt
+        else:
+            if self.job == "tur":
+                self.job, self.leg = "acoperis", 0
+            legs = (np.array([self.front + 0.8, 0.0, self.top + OVER]), np.array([self.back - 0.8, 0.0, self.top + OVER]))
+            goal = legs[min(self.leg, 1)] if self.job == "acoperis" or follow is None else np.array([follow[0], follow[1], self.top + OVER])
+            d = goal - self.pos
+            dist = float(np.linalg.norm(d))
+            if self.job == "acoperis" and dist < 0.5:
+                self.leg += 1
+                if self.leg == 2:
+                    self.job, self.surveyed = "releu", True
+                    self.weak = weak_spot(np.concatenate(self.cloud)) if self.cloud else None
+            want = d / max(dist, 1e-6) * min(SPEED, math.sqrt(2 * 0.6 * ACCEL * dist))
+            dv = want - self.vel
+            n = float(np.linalg.norm(dv))
+            self.vel = self.vel + dv * min(1.0, ACCEL * dt / max(n, 1e-6))
+            p = self.pos + self.vel * dt
+            turn = (0.0 - self.yaw + math.pi) % (2 * math.pi) - math.pi  # cu botul spre interiorul blocului
+            yaw = self.yaw + float(np.clip(turn, -1.5 * dt, 1.5 * dt))
+        v = self.vel
         self.pos, self.yaw = p, yaw
         ahead = v[0] * math.cos(yaw) + v[1] * math.sin(yaw)
         side = -v[0] * math.sin(yaw) + v[1] * math.cos(yaw)
@@ -93,18 +155,35 @@ class Drone:
         for i, r in enumerate(self.rotors):
             r.Set(float((self.t * 2900 * (-1) ** i + 40 * i) % 360))
 
-    def update(self, dt: float) -> np.ndarray | None:
-        """Un pas; întoarce punctele scanate acum, dacă e momentul."""
+    def update(self, dt: float, follow=None) -> np.ndarray | None:
+        """Un pas; `follow` = (x, y) deasupra cui stă după ce termină acoperișul. Întoarce punctele scanate acum, dacă e momentul."""
         self.t += dt
-        self._place()
-        if self.cast is None or self.t < CLIMB or self.t > 16.0 or self.t - self.t_scan < SCAN_DT:
+        self._place(dt, follow)
+        if self.cast is None or self.t < CLIMB or self.job == "releu" or self.t - self.t_scan < SCAN_DT:
             return None
         self.t_scan = self.t
         a = self.rng.uniform(0, 0.16)
         d = self.rays @ np.array([[math.cos(a), math.sin(a), 0], [-math.sin(a), math.cos(a), 0], [0, 0, 1]])
         r, _ = self.cast(self.pos, d, SCAN_FAR)
+        r = r + self.rng.normal(0, NOISE, len(r)) * (r < SCAN_FAR - 0.1)
         p = (self.pos + d * r[:, None])[r < SCAN_FAR - 0.1]
+        if self.job == "acoperis":
+            self.cloud.append(p[p[:, 2] > 0.5 * self.top])
         return p[p[:, 2] > 0.25]  # pământul din jur nu ajută pe hartă
+
+    def roof(self, x: float, y: float) -> np.ndarray | None:
+        """Înălțimile acoperișului în 49 de puncte fixe, pe 2 × 2 m în jurul lui (x, y); None dacă drona nu e deasupra.
+
+        Aceleași puncte înainte și după replică: altfel, mutarea dronei ar părea o mișcare a acoperișului."""
+        if self.cast is None or math.hypot(self.pos[0] - x, self.pos[1] - y) > REACH:
+            return None
+        g = np.linspace(-1, 1, 7)
+        z = []
+        for a in g:
+            for b in g:
+                r, _ = self.cast(np.array([x + a, y + b, self.pos[2]]), np.array([[0.0, 0.0, -1.0]]), SCAN_FAR)
+                z.append(self.pos[2] - r[0] + self.rng.normal(0, NOISE))
+        return np.array(z)
 
     def view(self) -> tuple[np.ndarray, np.ndarray]:
         """(ochiul, ținta) camerei care urmărește drona: din spatele ei, cu blocul în cadru."""

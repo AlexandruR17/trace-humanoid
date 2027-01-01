@@ -1033,3 +1033,21 @@ Durata de la cădere până în picioare: 12–15 s, o dată 18 s (a reluat înt
 Replica adaugă ~6 s; o împingere cu tasta P adaugă ~15 s.
 
 **În Isaac: netestat.** De urmărit: dacă împingerea (P) îl dărâmă, cum se ridică, drona la start și praful de la replică.
+
+### M18. Drona ajută robotul; tasta R repetată oriunde
+
+**Greșeală reparată.** Operatorul a apăsat `R` și Isaac s-a închis: în curte sau sub plăci, zona în care cade molozul ieșea
+cu lungime negativă, iar scriptul se oprea cu eroare. Fusese verificată doar în camera 2. Acum merge oriunde, de mai multe ori,
+iar o eroare într-un efect, în harta web sau la dronă oprește doar acel lucru, nu misiunea.
+
+**Ce face drona pentru robot** (`drone.py`, măsurat cu raze prin scenă, cu zgomot de 1.5 cm):
+
+| Ce vede drona | Ce face robotul cu informația |
+|---|---|
+| Loc lăsat în acoperiș: 1.3 m, la x = −5.25…−4.75 (fisura reală: −5.5…−4.5) | La o replică sau la „stop” nu rămâne sub el: iese întâi. Zona primește un punct de risc în raport |
+| Acoperișul de deasupra robotului, înainte și după replică | Pornește după ce drona a măsurat din nou; valoarea intră în raport |
+| Poziția robotului, apoi a salvatorilor | Stă deasupra lor, ca releu; pe hartă se vede legătura. Releul e doar desenat, radioul nu e simulat |
+
+Robotul coboară în patru labe chiar în zona fisurii, deci tot petrece câteva secunde sub locul slab.
+
+**În Isaac: netestat.** De urmărit: `R` în curte și drona peste acoperiș după secunda 14.

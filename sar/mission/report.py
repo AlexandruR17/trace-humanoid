@@ -176,7 +176,19 @@ def _shock(replica) -> str:
         return ""
     moved = replica.get("deplasare_mm")
     text = "tavanul nu a putut fi măsurat după ea" if moved is None else f"deplasarea tavanului măsurată după ea: {moved:.0f} mm"
+    roof = replica.get("acoperis_mm")
+    if roof is not None:
+        text += f"; a acoperișului, măsurată de dronă: {roof:.0f} mm"
     return f'<tr><th>Replică seismică</th><td>la {_clock(replica["t"])} de la start; {text}</td></tr>'
+
+
+def _drone(drona) -> str:
+    if not drona:
+        return ""
+    w = drona.get("slab")
+    text = "fără locuri lăsate deasupra traseului" if not w else (
+        f'lăsat cu {_n(w["adancime"], " m")} între x = {_n(w["x0"])} și {_n(w["x1"])} m')
+    return f"<tr><th>Acoperișul, văzut de dronă</th><td>{text}</td></tr>"
 
 
 def build(when, risk: dict, found: list[dict], path: list, grid, exits: list[dict], duration: float, photos: list[dict] = (),
@@ -243,7 +255,7 @@ def build(when, risk: dict, found: list[dict], path: list, grid, exits: list[dic
     sections = [
         ("Rezumat", f"""<table class="id"><tr><th>Risc la intrare</th><td>{_tag(risk["risc_general"].upper(), COLORS[risk["risc_general"]])}</td></tr>
 <tr><th>Victime găsite</th><td>{len(victims)}</td></tr><tr><th>Ordinea evacuării</th><td>{_e(order)}</td></tr>
-<tr><th>Stabilitate</th><td>{_e(risk["stabilitate"]["text"])}</td></tr>{_shock(risk.get("replica"))}</table>"""),
+<tr><th>Stabilitate</th><td>{_e(risk["stabilitate"]["text"])}</td></tr>{_shock(risk.get("replica"))}{_drone(risk.get("drona"))}</table>"""),
         ("Victime", cards + rest + '<p class="muted">Prioritatea urmează regulile START. Robotul nu declară niciodată decesul.</p>'),
         ("Măsuri înainte de intrare", "<ul>" + "".join(
             f"<li><b>{'Zona' if len(k) == 1 else 'Zonele'} {', '.join(map(str, sorted(k)))}:</b> {_e(m)}</li>" for m, k in measures.items())

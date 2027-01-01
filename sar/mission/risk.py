@@ -127,11 +127,13 @@ HAZARD_DO = {
 }
 
 
-def assess(zones: list[dict], stability: list[dict] | None = None, detector=None, replica: dict | None = None) -> dict:
+def assess(zones: list[dict], stability: list[dict] | None = None, detector=None, replica: dict | None = None,
+           drona: dict | None = None) -> dict:
     """Adaugă fiecărei zone `puncte`, `risc`, `motive`, `masuri` și întoarce evaluarea întregului drum.
 
     `detector`: `sar.perception.hazards.Detector`, cu valorile măsurate pe traseu (gaz, CO, radiații).
-    `replica`: {"t": secunda, "deplasare_mm"} dacă a fost o replică seismică cât robotul era înăuntru."""
+    `replica`: {"t": secunda, "deplasare_mm"} dacă a fost o replică seismică cât robotul era înăuntru.
+    `drona`: {"slab": {x0, x1, adancime} sau None}, locul lăsat din acoperiș găsit de dronă."""
     done, rooms = [], 0
     for i, z in enumerate(zones):
         pts, why, do = 0, [], []
@@ -158,6 +160,9 @@ def assess(zones: list[dict], stability: list[dict] | None = None, detector=None
         rule(z["atarna"] > 0.08, 2, "plăci rupte care atârnă lateral", "acces doar pe axa intrării, zona laterală închisă")
         rule(covered and h >= 1.45, 1, "etaje căzute deasupra; tavanul e întreg", "se lucrează lângă pereți, cu ieșirea liberă")
         rule(not covered and i > 0, 3, "fisură deschisă spre etajele căzute: pot cădea bucăți", "se trece repede, cu casca pusă")
+        weak = (drona or {}).get("slab")
+        rule(weak and i > 0 and z["x0"] < weak["x1"] and z["x1"] > weak["x0"], 1,
+             f"acoperiș lăsat cu {_m(weak['adancime'])} deasupra (văzut de dronă)" if weak else "", "nu se staționează sub locul lăsat din acoperiș")
         rule(replica and covered, 2, "zguduită de o replică seismică în timpul recunoașterii", AFTERSHOCK_DO)
         hazards = detector.between(z["x0"], z["x1"]) if detector is not None else None
         for q in HAZARDS if hazards else ():
@@ -177,5 +182,5 @@ def assess(zones: list[dict], stability: list[dict] | None = None, detector=None
             "text": "nemăsurată" if moved is None else
             f"{'fără mișcare peste 6 mm' if moved < 6 else 'TAVANUL SE MIȘCĂ'} în camere, în {len(stability)} opriri de "
             f"{stability[0]['durata']:.0f} s; sub plăcile joase nu s-a măsurat"},
-        "replica": replica, "nota": NOTE,
+        "replica": replica, "drona": drona, "nota": NOTE,
     }

@@ -85,3 +85,26 @@ def test_getup_goes_from_back_to_all_fours_and_gives_up_cleanly():
     assert seen == ["ODIHNA", "INTOARCE", "RIDICA", "GATA"] and jump < 0.25  # fără salturi în ținte
     run(lambda p: (-1.0, 0.0, 0.0))
     assert g.failed
+
+
+def test_drone_finds_the_sagged_roof_and_ignores_a_flat_one():
+    weak_spot = load("trace_drone_test", ROOT / "tasks/mission", "drone").weak_spot
+    rng = np.random.default_rng(0)
+    p = np.c_[rng.uniform(-10, 14, 6000), rng.uniform(-2, 2, 6000), 5.8 + rng.normal(0, 0.03, 6000)]
+    assert weak_spot(p) is None
+    p[(p[:, 0] > -5.5) & (p[:, 0] < -4.5), 2] -= 1.0
+    w = weak_spot(p)
+    assert abs(w["x0"] + 5.5) < 0.3 and abs(w["x1"] + 4.5) < 0.3 and abs(w["adancime"] - 1.0) < 0.1
+
+
+def test_aftershock_can_start_anywhere_on_the_route():
+    pytest.importorskip("pxr")
+    from pxr import Usd
+
+    mod = load("trace_shock_test", ROOT / "tasks/mission", "aftershock")
+    s = mod.Aftershock(Usd.Stage.CreateInMemory(), ((-0.5, 7.5), (7.75, 12.5)), 2.5, 2.3)
+    for x in np.arange(-18, 13, 0.5):  # apăsat în curte, tasta R închidea Isaac
+        s.start(x, 0.0, [(x, 0.0, 0.5)])
+        for _ in range(3):
+            s.update(1.0)
+        assert s.xy[:, 0].min() > -0.5 and s.xy[:, 0].max() < 12.5

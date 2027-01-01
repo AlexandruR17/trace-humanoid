@@ -219,7 +219,7 @@ sol, spațiul liber, viteza reală și comanda. Aceleași coloane se scriu la fi
 | `V` | blocul întreg / în secțiune |
 | `4` | după raport, urmărește primul salvator |
 | `5` | urmărește drona |
-| `R` | replică seismică (o singură dată pe misiune; altfel vine singură în camera 2) |
+| `R` | replică seismică, oriunde ar fi robotul (în camera 2 vine și singură) |
 | `P` | împinge robotul, ca să se vadă cum se ridică |
 | `L` | lanterna de pe casca robotului pornită / oprită |
 | `I` | lumina din interior pornită / oprită |

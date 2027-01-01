@@ -78,7 +78,8 @@ gl.uniformMatrix4fv(P_.m,false,m);gl.uniform1f(P_.s,h*.055);gl.uniform1f(P_.tota
 gl.disable(gl.DEPTH_TEST);if(S.drum?.length>1)line(S.drum.flatMap(p=>[p[0],p[1],.04]),gl.LINE_STRIP,[1,.54,.24,1],m);
 for(const v of S.victime||[]){const col=v.preluat?[.25,.71,.42,1]:[1,.83,0,1];line(disc(v.x,v.y,.45),gl.TRIANGLE_FAN,col,m);tag('v'+v.nr,`Victima ${v.nr}${v.preluat?', preluată':v.prioritate?', '+v.prioritate:''}`,v.preluat?'#6fd896':'#ffd43b',[v.x,v.y,.6],m)}
 (S.salvatori||[]).forEach((p,i)=>{line(disc(p[0],p[1],.25),gl.TRIANGLE_FAN,[.90,.28,.30,1],m);if(S.rezultat){if(tags['s'+i])tags['s'+i].hidden=true}else tag('s'+i,`Salvator ${i+1}`,'#ff8b8e',[p[0],p[1],1.1],m)});
-if(S.drona){tag('d','Dronă','#7cc4ff',S.drona,m)}else if(tags.d)tags.d.hidden=true;
+if(S.slab){const a=S.slab.x0,b=S.slab.x1;line([a,-2.5,.05,b,-2.5,.05,b,2.5,.05,a,-2.5,.05,b,2.5,.05,a,2.5,.05],gl.TRIANGLES,[.90,.28,.30,.9],m);tag('w','Acoperiș lăsat, văzut de dronă','#ff8b8e',[(a+b)/2,2.5,.3],m)}
+if(S.drona){const d=S.drona,to=S.salvatori?.length?S.salvatori[0]:R;if(to&&S.treaba?.startsWith('releu'))line([...d,to[0],to[1],.6],gl.LINES,[.49,.77,1,1],m);tag('d',`Dronă: ${S.treaba||''}`,'#7cc4ff',d,m)}else if(tags.d)tags.d.hidden=true;
 if(R){line(arrow(R,1.1),gl.TRIANGLES,[1,.54,.24,1],m);tag('r','TRACE','#ffab73',[R[0],R[1],0],m);tags.r.classList.add('low')}requestAnimationFrame(draw)}
 requestAnimationFrame(draw);
 const mode=k=>{cam.mode=k;for(const b of['follow','whole','top'])$(b).setAttribute('aria-pressed',b===k);if(k==='whole')Object.assign(want,{t:[0,0,1.5],d:36,pitch:.6});if(k==='top')Object.assign(want,{t:[R0(),0,0],d:30,pitch:1.5,yaw:-1.5708});if(k==='follow')Object.assign(want,{d:13,pitch:.72})},R0=()=>S.robot&&S.robot[0]>-3?4:-3;

@@ -52,16 +52,22 @@ class Aftershock:
             self.ops.append((g.AddTranslateOp(), g.AddRotateXYZOp(), float(-m.vertices[:, 2].min())))
         self.dust = UsdGeom.Points.Define(stage, f"{ROOT}/praf")
         self.dust.CreateDisplayColorAttr([Gf.Vec3f(0.78, 0.74, 0.68)])
+        self.dust.CreatePointsAttr(Vt.Vec3fArray.FromNumpy(np.zeros((DUST, 3), np.float32)))  # din prima clipă câte o mărime pe punct
+        self.dust.CreateWidthsAttr(Vt.FloatArray.FromNumpy(np.full(DUST, 0.005, np.float32)))
+        self.dust.SetWidthsInterpolation("vertex")
         self.root.MakeInvisible()
 
     def start(self, x: float, y: float, keep_out=()):
-        room = next((r for r in self.rooms if r[0] <= x <= r[1]), self.rooms[-1])
+        room = min(self.rooms, key=lambda r: max(r[0] - x, x - r[1], 0.0))  # din curte sau de sub plăci: cea mai apropiată
         x0, x1 = max(room[0] + 0.1, x - AHEAD), min(room[1] - 0.1, x + AHEAD)
+        if x1 - x0 < 1.0:
+            x0, x1 = room[0] + 0.1, room[1] - 0.1
 
         def spots(n):
             p = np.c_[self.rng.uniform(x0, x1, 8 * n), self.rng.uniform(-self.half + 0.1, self.half - 0.1, 8 * n)]
             for cx, cy, r in keep_out:
-                p = p[np.hypot(p[:, 0] - cx, p[:, 1] - cy) > r]
+                far = np.hypot(p[:, 0] - cx, p[:, 1] - cy) > r
+                p = p[far] if far.any() else p
             return np.resize(p, (n, 2))
 
         self.xy, self.fall = spots(CHUNKS), self.rng.uniform(0.1, TIME * 0.7, CHUNKS)
@@ -71,7 +77,6 @@ class Aftershock:
         self.dust_t = self.rng.uniform(0, TIME * 0.9, DUST)
         self.dust_v, self.drift = self.rng.uniform(0.5, 1.3, DUST), self.rng.normal(0, 0.10, (DUST, 2))
         self.dust.GetWidthsAttr().Set(self.Vt.FloatArray.FromNumpy(self.rng.uniform(0.003, 0.010, DUST).astype(np.float32)))
-        self.dust.SetWidthsInterpolation("vertex")
         self.t = 0.0
         self._place()
         self.root.MakeVisible()
