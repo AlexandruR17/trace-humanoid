@@ -1001,3 +1001,35 @@ secundă de misiune. `--ritm sigur` readuce vitezele robotului de dinainte.
 | Toată misiunea | 180 s | 166 s |
 
 **În Isaac: netestat.** De urmărit: întoarcerea robotului pe loc după raport și cum arată folia.
+
+### M17. Ridicarea după cădere, replica seismică, harta live, vocea, drona, rezultatul
+
+**Ridicarea după cădere** (`getup.py`, fără antrenament). Înainte o făcea politica StandUp, care se zbătea. Acum sunt etape
+calculate: stă o clipă, se rostogolește pe burtă, își aduce genunchii sub el, pune mâinile jos, apoi aceeași ridicare ca la ieșirea de
+sub plăci. După fiecare etapă verifică unde a ajuns; dacă nu a reușit, reia. StandUp și Crawl rămân doar rezervă. La o
+dezechilibrare mai mică (peste ~22°) se oprește 0.8 s, ca mersul să își recapete echilibrul.
+
+Prima încercare, împins din brațe, a eșuat: 0 din 28 (brațele au 25 N·m). A mers ridicând trunchiul din șolduri, pe călcâie.
+
+| Verificare în MuJoCo (căderi după un impuls, din orice direcție, nefolosite la optimizare) | În picioare |
+|---|---|
+| Model normal, frecare 0.6–1.0 | 32 / 32 |
+| Frecare × 0.8 | 14 / 14 |
+| Frecare × 1.25, rigiditate × 0.9 | 14 / 14 |
+| Rigiditate × 1.15 | 14 / 14 |
+
+Durata de la cădere până în picioare: 12–15 s, o dată 18 s (a reluat întoarcerea). Nu e testată între moloz.
+
+**Restul:**
+
+- **Replica seismică** (`aftershock.py`): vine o dată, în camera 2. Imaginea se zguduie, lumina pâlpâie, cad praf și tencuială. Doar
+  vizual: plăcile și fizica nu se schimbă. Robotul se oprește, măsoară din nou tavanul, iar raportul crește riscul zonelor acoperite.
+- **Harta live** (`web.py`): server local, 127.0.0.1. Refuză cererile venite de la alte site-uri.
+- **Comenzi vocale** (`sar/mission/commands.py`): din browser, cu microfonul oprit implicit.
+- **Drona** (`drone.py`): vizuală, înconjoară blocul cât robotul străbate curtea, deci nu lungește misiunea. Scanarea ei intră pe hartă.
+- **Rezultatul** (`sar/mission/compare.py`): expunerea oamenilor cu și fără robot. Ipoteză: fără robot, un salvator ar face aceeași
+  căutare, pe același drum și în același timp. Gazele și radiațiile sunt cele din simulare.
+
+Replica adaugă ~6 s; o împingere cu tasta P adaugă ~15 s.
+
+**În Isaac: netestat.** De urmărit: dacă împingerea (P) îl dărâmă, cum se ridică, drona la start și praful de la replică.

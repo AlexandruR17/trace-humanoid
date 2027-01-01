@@ -18,6 +18,8 @@ Taste (în fereastra Isaac):
   C  urmărire pornită / oprită (oprită = cameră liberă, cu mouse-ul)
   1  urmărire din spate        2  urmărire laterală (secțiune)        3  de sus (secțiune)
   4  urmărește primul salvator (după raport)
+  5  urmărește drona
+  R  replică seismică          P  împinge robotul (ca să se vadă cum se ridică)
   V  blocul întreg / în secțiune
   L  lanterna pornită / oprită
   I  lumina din interior pornită / oprită       + / −  mai multă / mai puțină
@@ -32,8 +34,8 @@ import trimesh
 
 CONCRETE = (0.58, 0.56, 0.53)
 HELP = (
-    "[TRACE] cameră:  C = urmărire / cameră liberă   1 = din spate   2 = lateral   3 = de sus   4 = salvator   "
-    "V = bloc întreg / secțiune   L = lanternă   I = lumină interior   +/- = mai multă / mai puțină"
+    "[TRACE] cameră:  C = urmărire / cameră liberă   1 = din spate   2 = lateral   3 = de sus   4 = salvator   5 = dronă   "
+    "V = bloc întreg / secțiune   L = lanternă   I = lumină interior   +/- = mai multă / mai puțină   R = replică seismică   P = împinge robotul"
 )
 
 
@@ -63,6 +65,9 @@ class MissionViewer:
         self.env = env
         self.follow = follow
         self.mode = "spate"
+        self.orders: list[str] = []  # „replica”, „impinge”: cerute din taste, citite de misiune
+        self.drone = self.shock = None
+        self.shake = np.zeros(3)
         self.cut = False
         self._Gf, self._UsdGeom = Gf, UsdGeom
         stage = self.stage = get_current_stage()
@@ -237,9 +242,11 @@ class MissionViewer:
         elif k in ("KEY_3", "NUMPAD_3", "3"):
             self.mode, self.follow, self.cut = "sus", True, True
         elif k in ("KEY_4", "NUMPAD_4", "4"):
-            self.mode, self.follow, self.cut = "salvator", True, False
-            if not (self.rescuers and self.rescuers.men):
-                print("[TRACE] salvatorii intră după raport; până atunci camera rămâne pe robot")
+            self.show("salvator")
+        elif k in ("KEY_5", "NUMPAD_5", "5"):
+            self.show("drona")
+        elif k in ("R", "P"):
+            self.orders.append("replica" if k == "R" else "impinge")
         elif k == "V":
             self.cut = not self.cut
         elif k == "L":
@@ -255,6 +262,23 @@ class MissionViewer:
         self._apply_cut()
         return True
 
+    def show(self, mode: str):
+        """Schimbă ce urmărește camera principală."""
+        self.mode, self.follow, self.cut = mode, True, mode in ("lateral", "sus")
+        if mode == "salvator" and not (self.rescuers and self.rescuers.men):
+            print("[TRACE] salvatorii intră după raport; până atunci camera rămâne pe robot")
+        self._apply_cut()
+
+    def tremor(self, dt: float):
+        """Un pas al replicii seismice: camera se zguduie, lumina din interior pâlpâie."""
+        if self.shock is None or self.shock.t is None:
+            return
+        self.shake, flick = self.shock.update(dt)
+        if flick != getattr(self, "_flick", 1.0):
+            self._flick = flick
+            for lamp, power in self.inside:
+                lamp.GetIntensityAttr().Set(power * self.light * flick if self.light_on else 0.0)
+
     def ceiling_at(self, x: float, y: float) -> float:
         b = self.boxes
         hit = (b[:, 0] <= x) & (x <= b[:, 3]) & (b[:, 1] <= y) & (y <= b[:, 4])
@@ -268,7 +292,7 @@ class MissionViewer:
         # plafonul la robot și 1 m în fața lui (camera coboară din timp, înainte să intre sub placă)
         c_rob = min(self.ceiling_at(x, y), self.ceiling_at(x + cos_h, y + sin_h))
         if head is not None and self.robot_view is not None:
-            self.robot_view.update(head, heading)
+            self.robot_view.update(tuple(np.add(head, 0.5 * self.shake)), heading)
         if torso is not None:
             self.lamp.update(*torso, heading, min(c_rob, self.ceiling_at(*torso[0][:2])))
         if not self.follow:
@@ -277,7 +301,9 @@ class MissionViewer:
             man = self.rescuers.men[0]
             x, y, heading = float(man.xy[0]), float(man.xy[1]), man.yaw
             c_rob = min(self.ceiling_at(x, y), self.ceiling_at(x + math.cos(heading), y + math.sin(heading)))
-        if self.mode in ("spate", "salvator"):
+        if self.mode == "drona" and self.drone is not None:
+            eye, target = self.drone.view()
+        elif self.mode in ("spate", "salvator", "drona"):
             ex, ey = x - 2.4 * math.cos(heading), y - 2.4 * math.sin(heading)
             h = min(1.7, min(c_rob, self.ceiling_at(ex, ey), self.ceiling_at((x + ex) / 2, (y + ey) / 2)) - 0.2)
             eye, target = (ex, ey, max(0.25, h)), (x + 0.8 * math.cos(heading), y + 0.8 * math.sin(heading), 0.35)
@@ -293,7 +319,8 @@ class MissionViewer:
             self._eye, self._target = eye, target
         self._eye = self._eye + 0.15 * (eye - self._eye)
         self._target = self._target + 0.15 * (target - self._target)
-        self.env.sim.set_camera_view(tuple(self._eye.tolist()), tuple(self._target.tolist()))
+        eye, target = self._eye + self.shake, self._target + 0.6 * self.shake
+        self.env.sim.set_camera_view(tuple(eye.tolist()), tuple(target.tolist()))
 
     def close(self):
         self._input.unsubscribe_to_keyboard_events(self._keyboard, self._sub)

@@ -133,6 +133,13 @@ răsturnată, victima cu picioarele sub o placă, doi salvatori. Robotul și sen
 din `site.py`, neschimbate. Modelele și texturile sunt ale NVIDIA și se descarcă de pe serverul lor la prima rulare (nu
 sunt în repo). `--decor simplu` revine la piesele colorate.
 
+**Harta live și vocea.** La pornire se deschide în browser `http://127.0.0.1:8765/`, doar pe acest calculator: clădirea desenată din
+punctele scanate de dronă și de robot, victimele, pericolele, jurnalul și comenzile. Microfonul e oprit până apeși butonul sau tasta
+`M` și se oprește la fel. Vocea merge în Chrome sau Edge și cere internet: browserul trimite sunetul la serviciul lui de recunoaștere.
+Exemple: „oprește-te”, „continuă”, „câte victime ai găsit?”, „e periculos?”, „unde ești?”, „arată salvatorul”. Toate există și ca butoane.
+
+Opțiuni: `--fara_web`, `--fara_drona`, `--fara_replica`.
+
 După raport, salvatorii intră, le pun victimelor mască de oxigen și folie termică, iar misiunea se încheie.
 
 Robotul merge implicit în ritm rapid (~3 min cu tot cu salvatorii); `--ritm sigur` readuce vitezele dinainte.
@@ -211,6 +218,9 @@ sol, spațiul liber, viteza reală și comanda. Aceleași coloane se scriu la fi
 | `3` | urmărire de sus, cu blocul în secțiune |
 | `V` | blocul întreg / în secțiune |
 | `4` | după raport, urmărește primul salvator |
+| `5` | urmărește drona |
+| `R` | replică seismică (o singură dată pe misiune; altfel vine singură în camera 2) |
+| `P` | împinge robotul, ca să se vadă cum se ridică |
 | `L` | lanterna de pe casca robotului pornită / oprită |
 | `I` | lumina din interior pornită / oprită |
 | `+` / `-` | mai multă / mai puțină lumină în interior (la pornire: `--lumina 2`) |

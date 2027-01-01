@@ -360,6 +360,12 @@ class SearchBrain:
     def _go(self, phase: str, t: float):
         self.phase, self.t_phase = phase, t
 
+    def hold(self, dt: float):
+        """Robotul a fost oprit (comandă, replică, cădere): timpul acesta nu se scade din timpul de căutare."""
+        for name in ("t0", "t_phase", "t_plan", "t_progress", "t_still"):
+            if getattr(self, name) is not None:
+                setattr(self, name, getattr(self, name) + dt)
+
     def step(self, pose, t: float, hear) -> tuple[float, float]:
         """`pose` = (x, y, direcție); `hear()` întoarce ce aud microfoanele. Rezultat: (vx, wz)."""
         x, y, yaw = pose

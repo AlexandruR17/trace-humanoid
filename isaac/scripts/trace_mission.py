@@ -62,6 +62,9 @@ parser.add_argument("--fara_sunet", action="store_true", help="fără voce și s
 parser.add_argument("--fara_salvatori", action="store_true", help="misiunea se oprește la raport, fără intrarea salvatorilor")
 parser.add_argument("--lumina", type=float, default=1.0, help="lumina din interior: 1 = normală, 2 = dublă, 0 = doar lanterna")
 parser.add_argument("--ritm", choices=("rapid", "sigur"), default="rapid", help="viteza robotului: sigur = cea dinainte de M15")
+parser.add_argument("--fara_web", action="store_true", help="fără harta live și comenzile vocale din browser")
+parser.add_argument("--fara_drona", action="store_true", help="fără drona de la început")
+parser.add_argument("--fara_replica", action="store_true", help="fără replica seismică automată din a doua cameră (tasta R o pornește oricum)")
 add_launcher_args(parser)
 args_cli, hydra_overrides = parser.parse_known_args()
 
@@ -80,9 +83,12 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(
 import isaaclab.utils.math as math_utils  # noqa: E402
 from isaaclab_tasks.utils import parse_env_cfg  # noqa: E402
 
+from sar.mission import commands  # noqa: E402
+from sar.mission.compare import Exposure, section as compare_section, summary  # noqa: E402
 from sar.mission.report import build as build_report  # noqa: E402
-from sar.perception.hazards import Detector, HazardField  # noqa: E402
+from sar.perception.hazards import HAZARDS, ROOMS, Detector, HazardField  # noqa: E402
 from sar.mission.risk import RouteSurvey, assess  # noqa: E402
+from trace_isaac.getup import GetUp  # noqa: E402
 from trace_isaac.quad_gait import QuadGait  # noqa: E402
 import trace_isaac.tasks  # noqa: E402, F401  (înregistrează TRACE-G1-Mission)
 from trace_isaac.tasks.mission.audio import Audio, place  # noqa: E402
@@ -140,6 +146,12 @@ HEAD = (0.06, 0.0, 0.43)  # [m] camera, față de trunchi
 HAZARD_DT = 0.2  # [s] între două măsurători de gaz, CO și radiații
 SURVEY_DT = 0.25  # [s] între două măsurători ale tavanului pentru evaluarea clădirii
 RADIO_WAIT = 1.0  # [s] de la trimiterea raportului până pornesc salvatorii
+TILT, TILT_TIME = 0.965, 0.8  # înclinat peste ~22° în mers: se oprește atâtea secunde, ca să își recapete echilibrul
+PUSH = (1.9, 2.5)  # [m/s], [rad/s] cât de tare îl dărâmă tasta P
+GETUP_TRIES = 2  # de câte ori reia ridicarea calculată înainte să lase politica StandUp
+SHOCK_IN = 1.3  # [m] cât intră în camera a doua până vine replica
+WEB_DT = 0.2  # [s] între două stări trimise paginii web
+MODES = {"MERS": "Merge", "GHEMUIT": "Merge ghemuit", "PATRU_LABE": "În patru labe", "RIDICARE": "Se ridică", "GASIT": "Așteaptă salvatorii"}
 CREAK = (18.0, 40.0)  # [s] pauza dintre două trosnete ale clădirii
 
 
@@ -261,6 +273,7 @@ def main():
 
         # ciclul de patru labe dă ținte de articulații; acțiunea mediului = (țintă - poziția implicită) / scară
         gait = QuadGait(list(robot.joint_names), tempo=QUAD_TEMPO)
+        getup = GetUp(list(robot.joint_names))
         act_term = env.action_manager.get_term("joint_pos")
         act_scale = float(act_term.cfg.scale)
         q_def = robot.data.default_joint_pos.torch[0]
@@ -315,6 +328,37 @@ def main():
             goal = torch.tensor([SEARCH_X + 1.3, corridor_y, 0.0], device=dev)
         dt = env.step_dt
 
+        # --- harta live din browser, drona, replica seismică; fără oricare dintre ele misiunea continuă
+        web = None
+        if search and not args_cli.fara_web:
+            try:
+                import webbrowser  # noqa: PLC0415
+
+                from trace_isaac.tasks.mission.web import WebMap  # noqa: PLC0415
+
+                web = WebMap()
+                print(f"[TRACE] harta live și comenzile vocale: {web.url}  (Chrome sau Edge)")
+                if not args_cli.no_real_time:
+                    webbrowser.open(web.url)
+            except Exception as e:  # noqa: BLE001
+                print(f"[TRACE] harta live nu s-a putut porni ({type(e).__name__}: {e})")
+        if search:
+            try:
+                from trace_isaac.tasks.mission.aftershock import Aftershock  # noqa: PLC0415
+
+                viewer.shock = Aftershock(viewer.stage, (SITE_CFG.room_x, SITE_CFG.room2_x), SITE_CFG.room_half_width, SITE_CFG.room_height)
+            except Exception as e:  # noqa: BLE001
+                print(f"[TRACE] replica seismică nu e disponibilă ({type(e).__name__}: {e})")
+        if search and not args_cli.fara_drona:
+            try:
+                from trace_isaac.tasks.mission.drone import SHOT, Drone  # noqa: PLC0415
+
+                viewer.drone = Drone(viewer.stage, (origin[0].item() + 1.2, corridor_y + 1.6), viewer.boxes, sensors._cast)  # noqa: SLF001
+                if not args_cli.free_camera:
+                    viewer.show("drona")
+            except Exception as e:  # noqa: BLE001
+                print(f"[TRACE] drona nu e disponibilă ({type(e).__name__}: {e})")
+
         state, t, t_state, t_open, t_stand, t_fall = "MERS", 0.0, 0.0, 0.0, 0.0, 0.0
         t_print, t_bad, t_stop, t_stuck, t_low, vx, wz = -1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
         events = [(0.0, "MERS", "start")]
@@ -335,18 +379,36 @@ def main():
             photos = Photos(out[:-4] + "_foto", viewer.robot_view)
 
         quad_log = []  # toate datele din patru labe, pentru reproducerea căderilor în MuJoCo
+        getting, falls = "", 0  # ridicarea după cădere: „jos” (se întoarce, vine în patru labe), „asezare”, apoi `rising`
+        paused, t_tilt, shock_info, t_shock, roof = False, -9.0, None, None, None
+        t_web, robot_dose, men_dose, report_path = -9.0, None, [], None
         rising = False  # ridicare pe traiectoria calculată (nu cu politica StandUp)
         quad_mode, t_tip = "politica", 0.0  # „ciclu” sau „politica” (redresare), doar în PATRU_LABE
 
         def quad_start():
             """Pornește ciclul de la ultimele ținte trimise motoarelor."""
             nonlocal quad_mode, t_tip
-            low = h < 0.5 and chest > 0.7
-            q_now = q_def if a_last is None else q_def + act_scale * a_last[0]
-            gait.start(q_now.cpu().numpy().astype(np.float64), already_low=low)
+            gait.start(target_now(), already_low=h < 0.5 and chest > 0.7)
             quad_mode, t_tip = "ciclu", 0.0
 
+        def quad_right():
+            """Răsturnat: se întoarce la loc pe traiectoria calculată."""
+            nonlocal quad_mode, t_tip
+            getup.start(target_now())
+            quad_mode, t_tip = "intoarcere", 0.0
+
+        def target_now() -> np.ndarray:
+            """Ultimele ținte trimise motoarelor [rad]."""
+            q_now = q_def if a_last is None else q_def + act_scale * a_last[0]
+            return q_now.cpu().numpy().astype(np.float64)
+
+        def note(msg: str):
+            """Un rând în jurnalul din browser."""
+            if web is not None:
+                web.tell(t, msg[0].upper() + msg[1:])
+
         def tell(msg: str):
+            note(msg)
             print(f"[TRACE] t={t:6.2f} s  CĂUTARE: {msg}")
             events.append((t, state, msg))
             if viewer.robot_view is not None:
@@ -393,7 +455,7 @@ def main():
         def make_report():
             """Raportul pentru salvatori: starea victimelor, drumul și riscul pe zone. JSON și pagină HTML."""
             found = brain.report()
-            risk = assess(survey.zones(brain.doorways()), brain.stability, detector)
+            risk = assess(survey.zones(brain.doorways()), brain.stability, detector, shock_info)
             exits = brain.rescue_paths(brain.entry, pose)
             print("[TRACE] raport pentru salvatori (x, y în metri, față de centrul blocului):")
             for r in found:
@@ -415,7 +477,7 @@ def main():
                 f.write(build_report(datetime.now(), risk, found, route, brain.grid(), exits, t, photos.collect(),
                                      journal()))
             print(f"[TRACE] raport salvat în {base}.html (se deschide în browser)")
-            return exits
+            return exits, base + ".html"
 
         def torso():
             """Poziția și rotația trunchiului, pentru lanterna de pe cască."""
@@ -424,9 +486,10 @@ def main():
                     np.asarray(math_utils.matrix_from_quat(q).cpu().numpy()).reshape(3, 3))
 
         def switch(new: str, why: str):
-            nonlocal asked, rising, state, t_state, t_open, t_stand, t_fall, t_bad, t_stop, t_stuck, t_low
+            nonlocal asked, rising, getting, falls, state, t_state, t_open, t_stand, t_fall, t_bad, t_stop, t_stuck, t_low
             print(f"[TRACE] t={t:6.2f} s  {state} -> {new}  ({why})")
             events.append((t, new, why))
+            note(f"{MODES[new]}: {why}")
             # din patru labe se ridică pe traiectoria calculată; după o cădere, cu politica StandUp
             rising = new == "RIDICARE" and state == "PATRU_LABE" and args_cli.quad == "ciclu" and (
                 quad_mode == "ciclu" and not gait.settling and chest > 0.7 and h < 0.5
@@ -434,9 +497,18 @@ def main():
             if rising:
                 gait.start_rise()
             if new == "RIDICARE":
-                print(f"[TRACE] ridicare: {'traiectoria calculată' if rising else 'politica StandUp'}")
+                getting = "" if rising or args_cli.quad != "ciclu" else "jos"
+                falls = 0
+                if getting:
+                    getup.start(target_now())
+                    if search:
+                        audio.say("r_cazut")
+                print(f"[TRACE] ridicare: {'traiectoria calculată' if rising or getting else 'politica StandUp'}")
             if new == "PATRU_LABE" and args_cli.quad == "ciclu":
-                quad_start()
+                if h < 0.45 and chest < 0.9:  # căzut sub placă: întâi se întoarce pe burtă și își aduce genunchii
+                    quad_right()
+                else:
+                    quad_start()
             if new == "PATRU_LABE" and search and state != "RIDICARE":
                 audio.say("r_cobor")
             if new == "RIDICARE" and state == "PATRU_LABE" and search and brain is None and not asked:
@@ -448,7 +520,99 @@ def main():
             audio.play("vant", 0.22, loop=True)
             audio.play("sirena", 0.10, -0.6)
             audio.say("r_start")
+            if viewer.drone is not None:
+                audio.play("drona", 0.3, 0.3)
         windy, asked = search, False
+        if detector is not None:
+            robot_dose = Exposure(detector.field)
+
+        def ceiling() -> float | None:
+            """Înălțimea tavanului de deasupra [m], mediana mai multor măsurători."""
+            r = np.stack([sensors.overhead(head)[survey.steep] for _ in range(20)])
+            r = r[r < survey.far - 0.05]
+            return float(np.median(r) + head[2]) if len(r) else None
+
+        def shock():
+            """Pornește replica seismică."""
+            nonlocal shock_info, t_shock, roof
+            if viewer.shock is None or t_shock is not None or state == "GASIT":
+                return
+            roof = ceiling() if state == "MERS" else None
+            people = [(p[0], p[1], 0.9) for p in (SITE_CFG.victim_pos, SITE_CFG.victim2_pos)]
+            viewer.shock.start(pose[0], pose[1], [(pose[0], pose[1], 0.5), *people])
+            t_shock, shock_info = t, {"t": round(t, 1), "deplasare_mm": None}
+            audio.play("replica")
+            audio.say("r_replica")
+            tell("replică seismică: mă opresc")
+
+        def push():
+            """Dărâmă robotul, ca să se vadă cum se ridică; doar unde are loc și nu lucrează la o victimă."""
+            if state != "MERS" or clear < CROUCH_BELOW or (brain is not None and brain.phase == "AJUTOR"):
+                tell("nu îl împing acum: e sub placă, lângă o victimă sau nu merge")
+                return
+            a = heading + (1.3 if rng.random() < 0.5 else -1.3)  # din lateral, puțin spre față
+            v, w = PUSH
+            vel = torch.tensor([[v * math.cos(a), v * math.sin(a), 0.0, -w * math.sin(a), w * math.cos(a), 0.0]], device=dev)
+            robot.write_root_velocity_to_sim_index(root_velocity=vel.to(q_def.dtype), env_ids=torch.arange(1, device=dev))
+            tell("robotul a fost împins")
+
+        def obey(order: dict):
+            """O comandă din browser (buton sau voce) ori de la tastatură."""
+            nonlocal paused
+            what = order.get("buton") if order.get("buton") in commands.BUTTONS else commands.parse(order.get("text", ""))
+            if "text" in order:
+                note(f"operatorul: „{order['text']}”")
+            if what is None:
+                audio.say("c_neclar")
+            elif what == "stop":
+                if state == "GASIT":
+                    audio.say("c_da")
+                    return
+                paused = True
+                audio.say("c_stop")
+                tell("oprit la comanda operatorului")
+            elif what == "continua":
+                if paused:
+                    tell("continuă la comanda operatorului")
+                paused = False
+                audio.say("c_continua")
+            elif what == "victime":
+                n = sum(k["state"] == "victima" for k in brain.tracks) if brain is not None else 0
+                audio.say(f"c_victime_{min(n, 2)}")
+            elif what == "pericole":
+                audio.say(f"c_aer_{max(q.level(float(v)) for q, v in zip(HAZARDS, detector.value))}")
+            elif what == "unde":
+                audio.say(f"c_unde_{tuple(ROOMS).index(detector.field.room(pose[0]))}")
+            elif what == "lumina":
+                viewer._set_light(viewer.light or 1.0, not viewer.light_on)  # noqa: SLF001
+            elif what == "lanterna":
+                viewer.lamp.toggle()
+            elif what == "replica":
+                shock()
+            elif what == "impinge":
+                push()
+            else:
+                viewer.show({"camera_robot": "spate", "camera_sus": "sus", "camera_drona": "drona", "camera_salvator": "salvator"}[what])
+
+        def publish():
+            """Starea pentru pagina web."""
+            tracks = brain.tracks if brain is not None else []
+            mode = MODES[state]
+            if t_shock is not None and viewer.shock.active:
+                mode = "Replică seismică: stă pe loc"
+            elif paused:
+                mode = "Oprit la comandă"
+            elif state == "MERS" and brain is not None:
+                mode = {"AJUTOR": "Ajută victima", "ASCULTA": "Ascultă", "VERIFICA": "Verifică o sursă caldă"}.get(brain.phase, "Caută victime")
+            men = viewer.rescuers.men if viewer.rescuers is not None else []
+            web.set(t=t, robot=[round(v, 2) for v in pose], mod=mode, zona=detector.field.room(pose[0]).capitalize(),
+                    drum=[[round(float(a), 2), round(float(b), 2)] for a, b in route[::2]], vorbeste=time.time() < audio.voice_free + 0.3,
+                    pericole=[{"nume": q.name, "text": q.text(float(v)), "plin": round(q.fill(float(v)), 3), "nivel": q.level(float(v))}
+                              for q, v in zip(HAZARDS, detector.value)],
+                    victime=[{"x": float(k["pos"][0]), "y": float(k["pos"][1]), "nr": k.get("nr", ""), "prioritate": k.get("prioritate"),
+                              "preluat": bool(k.get("preluat"))} for k in tracks if k["state"] == "victima"],
+                    salvatori=[[round(float(v), 2) for v in m.xy] for m in men],
+                    drona=None if viewer.drone is None else [round(float(v), 2) for v in viewer.drone.pos])
         wall0 = wall1 = time.time()
         t_pace, paces = 0.0, []
         with torch.inference_mode():
@@ -479,11 +643,20 @@ def main():
                 )
                 head = (head[0].item() + 0.1 * math.cos(heading), head[1].item() + 0.1 * math.sin(heading),
                         max(head[2].item(), 0.2))
+                viewer.tremor(dt)
+                if viewer.drone is not None:
+                    cloud = viewer.drone.update(dt)
+                    if cloud is not None and web is not None:
+                        web.add(cloud, 1)
+                    if viewer.mode == "drona" and t < SHOT <= t + dt:  # a arătat blocul: camera revine la robot
+                        viewer.show("spate")
                 viewer.update((pos[0].item(), pos[1].item(), pos[2].item()), heading, head, torso())
                 pose = (pos[0].item(), pos[1].item(), heading)
                 if sensors is not None and t - t_sense >= SENSE_DT - 1e-6:
                     t_sense = t
                     frame = sensors.look(head, heading)
+                    if web is not None:
+                        web.add(frame["points"][frame["range"] < survey.far - 0.1])
                     if viewer.robot_view is not None:
                         viewer.robot_view.show_thermal(frame["img"])
                     if brain is not None and state == "MERS" and not brain.done:
@@ -501,7 +674,11 @@ def main():
                         viewer.bars.show(detector.field.room(pose[0]), detector.value, t)
                 if survey is not None and t_report is None and t - t_survey >= SURVEY_DT - 1e-6:
                     t_survey = t
-                    survey.add(head, sensors.overhead(head))
+                    ranges = sensors.overhead(head)
+                    survey.add(head, ranges)
+                    if web is not None:
+                        hit = ranges < survey.far - 0.05
+                        web.add(np.asarray(head) + sensors.dome[hit] * ranges[hit, None])
                     route.append(pose[:2])
                 if photos is not None and t_report is None:
                     photos.route(pose[0], pose[1], t)
@@ -521,6 +698,36 @@ def main():
                     print(f"[TRACE]   t={t:6.2f} {state:10s} x={px:6.2f} y={py:5.2f} h={h:4.2f} vertical={upright:4.2f} "
                           f"piept_jos={chest:5.2f} liber={min(clear, 9.99):4.2f} v={speed:4.2f} cmd=({vx:4.2f},{wz:5.2f})")
 
+                # --- comenzi de la operator, replica seismică, expunerea
+                for what in viewer.orders:
+                    obey({"buton": what})
+                viewer.orders.clear()
+                if web is not None:
+                    for order in web.take():
+                        obey(order)
+                    if t - t_web >= WEB_DT - 1e-6:
+                        t_web = t
+                        publish()
+                if (brain is not None and not args_cli.fara_replica and t_shock is None and state == "MERS" and brain.phase == "CAUTA"
+                        and body.height is None and pose[0] > SITE_CFG.room2_x[0] + SHOCK_IN):
+                    shock()
+                shaking = t_shock is not None and viewer.shock is not None and viewer.shock.active
+                if t_shock is not None and not shaking and roof is not None:  # s-a liniștit: măsoară din nou tavanul
+                    after = ceiling()
+                    if after is not None:
+                        moved = abs(after - roof) * 1000
+                        shock_info["deplasare_mm"] = round(moved, 1)
+                        tell(f"după replică: tavanul s-a mișcat cu {moved:.0f} mm")
+                        if moved < 6:
+                            audio.say("r_verific")
+                    roof = None
+                if robot_dose is not None and t_report is None:
+                    robot_dose.add(pose[0], pose[1], dt)
+                if state == "MERS" and upright < TILT and t_state > 1.0:
+                    if t - t_tilt > TILT_TIME:
+                        print(f"[TRACE] t={t:6.2f} s  dezechilibrat (vertical={upright:.2f}): se oprește")
+                    t_tilt = t
+
                 # --- tranziții
                 if search and brain is None and state == "MERS" and pose[0] > SEARCH_X:
                     if not FAST:
@@ -533,7 +740,7 @@ def main():
                     tell("am ajuns în camere; ascult")
                 if search and brain is not None and brain.done and state == "MERS":
                     switch("GASIT", f"{sum(r['tip'].startswith('victima') for r in brain.report())} victime găsite")
-                    exits = make_report()
+                    exits, report_path = make_report()
                     t_report = t
                     body.say("r_raport")
                     tell("raport trimis; aștept salvatorii" if viewer.rescuers is not None else "raport trimis")
@@ -561,9 +768,9 @@ def main():
                     t_open = t_open + dt if clear > OPEN_ABOVE else 0.0
                     settle = max(CRAWL_SETTLE, float(gait.ends[-1]) + 1.0) if args_cli.quad == "ciclu" else CRAWL_SETTLE
                     # răsturnat: jos, dar nu cu pieptul spre sol (pe spate sau șezând)
-                    bad = t_state > settle and h < 0.45 and chest < 0.3
+                    bad = t_state > settle and h < 0.45 and chest < 0.3 and quad_mode != "intoarcere"
                     t_bad = t_bad + dt if bad else 0.0
-                    t_stuck = t_stuck + dt if (t_state > settle and speed < 0.03) else 0.0
+                    t_stuck = t_stuck + dt if (t_state > settle and speed < 0.03 and not paused and not shaking and quad_mode != "intoarcere") else 0.0
                     if t_open > OPEN_TIME:
                         switch("RIDICARE", "a ieșit de sub placă")
                     elif t_stuck > STUCK_TIME:
@@ -581,16 +788,42 @@ def main():
                     g_b = robot.data.projected_gravity_b.torch[0]
                     late = gait.t_rise > gait.rise_time + RISE_LATE
                     if rising and (chest < -0.3 or abs(g_b[1].item()) > 0.7 or h < 0.2 or late):
-                        print(f"[TRACE] t={t:6.2f} s  ridicarea calculată a eșuat: continuă politica StandUp")
-                        events.append((t, "RIDICARE", "traiectoria a eșuat: politica StandUp"))
                         rising = False
+                        falls += 1
+                        if falls <= GETUP_TRIES and args_cli.quad == "ciclu":
+                            print(f"[TRACE] t={t:6.2f} s  ridicarea calculată a eșuat: o ia de la capăt")
+                            events.append((t, "RIDICARE", "nu a reușit: reia ridicarea"))
+                            getting = "jos"
+                            getup.start(target_now())
+                        else:
+                            print(f"[TRACE] t={t:6.2f} s  ridicarea calculată a eșuat: continuă politica StandUp")
+                            events.append((t, "RIDICARE", "traiectoria a eșuat: politica StandUp"))
+                    elif getting == "jos" and getup.done:
+                        if getup.failed:
+                            getting = ""
+                            print(f"[TRACE] t={t:6.2f} s  nu s-a putut întoarce pe burtă: continuă politica StandUp")
+                            events.append((t, "RIDICARE", "nu s-a putut întoarce: politica StandUp"))
+                        elif clear < CROUCH_BELOW:
+                            getting = ""
+                            switch("PATRU_LABE", "nu are loc să se ridice")
+                        else:
+                            getting = "asezare"
+                            gait.start(getup.q.copy(), already_low=True)
+                    elif getting == "asezare" and not gait.settling:
+                        getting, rising = "", True
+                        gait.start_rise()
                     t_stand = t_stand + dt if (h > STAND_HEIGHT and upright > STAND_UPRIGHT) else 0.0
-                    if (gait.rise_done and t_stand > RISE_STAND) if rising else t_stand > STAND_TIME:
+                    if state != "RIDICARE":
+                        pass
+                    elif (gait.rise_done and t_stand > RISE_STAND) if rising else t_stand > STAND_TIME and not getting:
                         if clear < CRAWL_BELOW:
                             switch("PATRU_LABE", "în picioare, dar tavanul din față e jos")
                         else:
+                            hurt = any(w == "cădere" for _, _, w in events[-4:])
                             switch("MERS", "în picioare")
-                    elif not rising and clear < CROUCH_BELOW and t_state > RISE_TIMEOUT:
+                            if search and hurt:
+                                audio.say("r_ridicat")
+                    elif not rising and not getting and clear < CROUCH_BELOW and t_state > RISE_TIMEOUT:
                         switch("PATRU_LABE", "nu are loc să se ridice")
 
                 # --- sunete, pachetul lăsat, salvatorii
@@ -609,8 +842,12 @@ def main():
                         body.say("s_receptionat")
                         tell("salvatorii au primit raportul: montează popii și intră")
                         viewer.rescuers.start(exits)
+                        men_dose = [Exposure(detector.field) for _ in exits]
                     men = viewer.rescuers.men
                     viewer.rescuers.update(dt)
+                    if not rescued:
+                        for m, e in zip(men, men_dose):
+                            e.add(float(m.xy[0]), float(m.xy[1]), dt)
                     if men and not arrived and men[0].xy[0] > SEARCH_X:
                         arrived = True
                         body.sound("pasi_salvatori", men[0].xy)
@@ -632,6 +869,21 @@ def main():
                     if viewer.rescuers.done and not rescued:
                         rescued = True
                         tell("toate victimele sunt preluate; misiune îndeplinită, poți închide fereastra")
+                        result = summary(robot_dose, men_dose, sum(bool(k.get("preluat")) for k in brain.tracks), t)
+                        for r in result["randuri"]:
+                            print(f"[TRACE]   {r['nume']}: {r['fara']} {r['unitate']} fără robot, {r['cu']} {r['unitate']} cu TRACE")
+                        try:
+                            if web is not None:
+                                web.set(rezultat=result)
+                            with open(report_path, encoding="utf-8") as f:
+                                page = f.read()
+                            with open(report_path, "w", encoding="utf-8") as f:
+                                f.write(page.replace('<div class="sign">', compare_section(result) + '<div class="sign">', 1))
+                            from trace_isaac.tasks.mission.result_panel import ResultPanel  # noqa: PLC0415
+
+                            viewer.result = ResultPanel(result)
+                        except Exception as e:  # noqa: BLE001  (misiunea e gata; rezultatul rămâne în consolă)
+                            print(f"[TRACE] fereastra cu rezultatul nu s-a putut deschide ({type(e).__name__}: {e})")
 
                 # --- comenzi: țintă la 2 m în față pe axa coridorului, apoi victima
                 tx, ty = aim(pos)
@@ -639,7 +891,12 @@ def main():
                 if state in ("MERS", "GHEMUIT"):
                     vx = (V_WALK if state == "MERS" else V_CROUCH) * max(0.0, math.cos(err))
                     wz = max(-0.8, min(0.8, 1.5 * err))
-                    if brain is not None and state == "MERS":
+                    halt = shaking or t - t_tilt < TILT_TIME or (paused and (brain is None or brain.phase != "AJUTOR"))
+                    if halt:
+                        vx, wz = 0.0, 0.0
+                        if brain is not None:
+                            brain.hold(dt)
+                    elif brain is not None and state == "MERS":
                         vx, wz = brain.step(pose, t, lambda: sensors.listen(head, heading))
                         # se întoarce pe loc; dacă politica nu îl rotește în 2 s, îi dă și puțină viteză înainte
                         if vx > 0.05 or abs(wz) < 0.2 or abs(wrap(heading - yaw_turn)) > 0.2:
@@ -652,8 +909,12 @@ def main():
                     # încetinește când e strâmb, dar nu se oprește: rotirea cere și ea pași
                     vx = 0.0 if gait.settling else QUAD_VX * max(0.3, math.cos(err))
                     wz = 0.0 if gait.settling else max(-QUAD_WZ, min(QUAD_WZ, 1.5 * err))
+                    if paused or shaking:
+                        vx, wz = 0.0, 0.0
                 elif state == "PATRU_LABE":
-                    if t_state < CRAWL_SETTLE:  # întâi coboară în patru labe, aproape pe loc
+                    if quad_mode == "intoarcere":
+                        vx, wz = 0.0, 0.0
+                    elif t_state < CRAWL_SETTLE:  # întâi coboară în patru labe, aproape pe loc
                         vx, wz = 0.1, 0.0
                     else:
                         vx, wz = max(CRAWL_MIN_VX, 0.3 * math.cos(err)), max(-0.5, min(0.5, 1.5 * err))
@@ -681,8 +942,15 @@ def main():
                         if t_tip > TIP_TIME or (
                             gait.settling and ((gait.t > gait.ends[-1] and chest < TIP_CHEST) or (h < 0.28 and chest < 0.2))
                         ):
-                            print(f"[TRACE] t={t:6.2f} s  răsturnat în patru labe: redresare cu politica Crawl")
-                            events.append((t, state, "răsturnat: redresare cu politica Crawl"))
+                            print(f"[TRACE] t={t:6.2f} s  răsturnat în patru labe: se întoarce la loc")
+                            events.append((t, state, "răsturnat: se întoarce la loc"))
+                            quad_right()
+                    elif quad_mode == "intoarcere":
+                        if getup.done and not getup.failed:
+                            quad_start()
+                        elif getup.failed:
+                            print(f"[TRACE] t={t:6.2f} s  nu s-a putut întoarce: redresare cu politica Crawl")
+                            events.append((t, state, "redresare cu politica Crawl"))
                             quad_mode, t_tip = "politica", 0.0
                     else:
                         t_tip = t_tip + dt if chest > UP_CHEST and speed < 0.3 else 0.0
@@ -700,6 +968,13 @@ def main():
                         robot.data.root_ang_vel_b.torch[0].cpu().numpy(),
                     )
                     policy = "ciclu"
+                if (state == "RIDICARE" and getting == "jos") or (policy == "crawl" and quad_mode == "intoarcere"):
+                    q_ref = getup.step(dt, robot.data.projected_gravity_b.torch[0].cpu().numpy(),
+                                       robot.data.root_ang_vel_b.torch[0].cpu().numpy())
+                    policy = "ciclu"
+                elif state == "RIDICARE" and getting == "asezare":
+                    q_ref = gait.step(dt, 0.0, 0.0)
+                    policy = "ciclu"
                 if policy == "ciclu":
                     action = ((torch.as_tensor(q_ref, dtype=q_def.dtype, device=dev) - q_def) / act_scale).unsqueeze(0)
                 else:
@@ -714,7 +989,7 @@ def main():
                     action = (1.0 - w) * a_hold + w * action
                     t_blend += dt
                 a_last = action.clone()
-                if state == "PATRU_LABE" or rising:
+                if state == "PATRU_LABE" or rising or getting:
                     quad_log.append(np.concatenate([
                         [t, 2.0 if rising else float(quad_mode == "ciclu"), gait.t_rise if rising else gait.t, vx, wz], robot.data.root_pos_w.torch[0].cpu().numpy(),
                         robot.data.root_quat_w.torch[0].cpu().numpy(), robot.data.root_lin_vel_w.torch[0].cpu().numpy(),
@@ -764,6 +1039,8 @@ def main():
         print(f"[TRACE] traseu salvat în {out}")
         print(f"[TRACE] zonele scenei (x față de start): {env_cfg.zones}")
         audio.close()
+        if web is not None:
+            web.close()
         viewer.close()
         env.close()
 

@@ -4,7 +4,7 @@
 
 | Fișiere | Model | Licență |
 |---|---|---|
-| `r_*` (robotul, inclusiv alertele `r_gaz`, `r_co`, `r_rad`), `s_*` (salvatorii) | Piper `ro_RO-mihai-medium` | setul de date: CC0 |
+| `r_*` (robotul, inclusiv alertele `r_gaz`, `r_co`, `r_rad`), `c_*` (răspunsurile la comenzi), `s_*` (salvatorii) | Piper `ro_RO-mihai-medium` | setul de date: CC0 |
 | `v_ajutor`, `v_multumesc` (victima 1) | Coqui VITS `ro/cv`, de Neon.ai | BSD-3-Clause |
 
 **Celelalte** sunt înregistrări reale de pe Freesound, luate din setul [ESC-50](https://github.com/karolpiczak/ESC-50)
@@ -22,4 +22,4 @@
 | `trosnet_2` | [Creaking Floorboard](https://www.freesound.org/people/Benboncan/sounds/101381/) | Benboncan | CC BY |
 | `zavor` | [Mouse](https://www.freesound.org/people/CGEffex/sounds/97793/) | CGEffex | CC BY |
 
-`bip` și `folie` (foșnetul foliei termice) sunt generate.
+`bip`, `folie` (foșnetul foliei termice), `drona` și `replica` (vuietul replicii seismice) sunt generate.
