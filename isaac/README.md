@@ -141,7 +141,7 @@ Exemple: „oprește-te”, „continuă”, „câte victime ai găsit?”, „
 
 Opțiuni: `--fara_bord` (fără modelele de tălpi, motoare, baterie, localizare și vibrații), `--fara_web`, `--fara_drona`, `--fara_replica`.
 
-**Obstacole pe jos.** Pe traseu sunt cărămizi și bucăți de beton libere: au masă și frecare și se mișcă dacă sunt lovite. Robotul
+**Obstacole pe jos.** Pe traseu sunt trei obstacole libere (două cărămizi și o bucată de beton): au masă și frecare și se mișcă dacă sunt lovite. Robotul
 le vede cu camera de adâncime, le măsoară și le ocolește (chenar portocaliu în „Camera robotului”). La final, consola spune câte a
 mutat. Pentru comparație, `--fara_obstacole` oprește ocolirea.
 

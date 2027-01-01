@@ -23,6 +23,8 @@ from isaaclab.terrains.trimesh.utils import make_plane
 from isaaclab.utils import configclass
 
 
+LANE, LANE_ROOM = 1.1, 2.0  # [m] de la axă: cât traseu rămâne fără sfărâmături, până la camere și în prima cameră
+
 # mobilă și moloz care există doar în decor, dar pe care camera robotului le vede și le ocolește: (centru, dimensiuni, yaw)
 OBSTACLES = [
     ((5.55, 0.65, 0.33), (1.15, 1.0, 0.55), 0.22),  # bucata de tavan de peste picioarele victimei 1
@@ -164,8 +166,9 @@ def site_parts(cfg: CollapsedBlockSiteCfg) -> list[tuple[str, trimesh.Trimesh]]:
         if abs(x - cfg.start_x) < 1.2 and abs(y) < 0.8:  # punctul de start rămâne liber
             continue
         e = (rng.uniform(0.08, 0.35), rng.uniform(0.08, 0.3), rng.uniform(0.03, 0.08))
-        m.append(box(e, (x, y, e[2] / 2), (0.0, 0.0, rng.uniform(0, np.pi))))
-        n += 1
+        yaw, n = rng.uniform(0, np.pi), n + 1
+        if abs(y) > (LANE_ROOM if x > cfg.room_x[0] else LANE):  # pe traseu rămân doar obstacolele din `debris.LAYOUT`
+            m.append(box(e, (x, y, e[2] / 2), (0.0, 0.0, yaw)))
     return m
 
 

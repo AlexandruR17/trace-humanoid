@@ -101,7 +101,8 @@ class Onboard:
         for foot, i, pitch, roll in self.feet:
             if foot.step(force[i], torque[pitch], torque[roll], float(np.hypot(*body[self.touch[i], :2])), dt):
                 self.slips += 1
-                self.slip_until = self.t + SLIP_HOLD
+                if self.t - self.said.get("alunecare", -99.0) > NEWS_GAP:  # multe alunecări mici nu țin robotul încet tot drumul
+                    self.slip_until = self.t + SLIP_HOLD
                 self._tell("alunecare", "talpa alunecă: merg mai încet", "r_aluneca")
         # localizarea: corpul cel mai încărcat stă pe sol
         i = int(np.argmax(force[:, 2]))

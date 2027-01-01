@@ -1117,3 +1117,20 @@ mai mare decât cea declarată.
 Serverul răspunde doar pe calculatorul local.
 
 **În Isaac: netestat.** De urmărit: anunțurile false de alunecare (mersul real are impact la fiecare pas) și temperaturile motoarelor.
+
+### M21. Mai puține obstacole, misiune mai scurtă
+
+Robotul făcea ocoluri de până la 1.3 m în curte. Pe lângă cele 13 obstacole din M19, ocolea și sfărâmăturile mici din decor de pe traseu.
+
+- Rămân 3 obstacole: o cărămidă și o bucată de beton în curte, o cărămidă în prima cameră.
+- Sfărâmăturile din decor stau doar pe margini: la peste 1.1 m de axă până la camere, 2 m în prima cameră.
+- Un obiect văzut întâi ca „moloz” e anunțat când se apropie și îl recunoaște.
+- Alunecările dese încetinesc robotul cel mult o dată la 12 s.
+
+| În afara Isaac, robot simplificat | M20 | M21 |
+|---|---:|---:|
+| Durata misiunii | 184 s | 169 s |
+| Obstacole anunțate | peste 10 | 3 |
+| Cărămizi atinse | 0 | 0 |
+
+**În Isaac: netestat.**

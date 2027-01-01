@@ -13,11 +13,8 @@ from scipy.ndimage import distance_transform_edt, label
 
 BRICK, BLOCK = (0.25, 0.12, 0.065), (0.30, 0.22, 0.14)  # [m] cărămidă plină; bucată de beton
 MASS = {BRICK: 3.5, BLOCK: 15.0}  # [kg]
-LAYOUT = [  # (fel, x, y, rotație), în lume
-    (BRICK, -14.6, 0.08, 0.4), (BRICK, -13.9, -0.55, 1.9), (BLOCK, -12.6, -0.12, 0.7), (BRICK, -11.6, 0.35, 2.5),
-    (BRICK, -8.8, 0.15, 1.2), (BLOCK, -7.5, -0.30, 0.2), (BRICK, -2.6, 0.42, 0.9), (BRICK, -1.9, -0.85, 0.1),
-    (BRICK, 2.1, 0.15, 0.6), (BLOCK, 2.5, -0.75, 1.0), (BRICK, 6.2, -0.45, 2.2), (BRICK, 9.0, -0.35, 0.3),
-    (BRICK, 10.4, -0.55, 1.4),
+LAYOUT = [  # (fel, x, y, rotație), în lume; puține, cât să se vadă că le recunoaște și le ocolește
+    (BRICK, -14.6, 0.08, 0.4), (BLOCK, -12.6, -0.12, 0.7), (BRICK, 2.1, 0.15, 0.6),
 ]
 
 RES = 0.05  # [m] celula hărții
@@ -96,6 +93,8 @@ class Ground:
                     "fel": name_of(size, h), "celule": xy}
             old = next((f for f in self.found if math.hypot(f["x"] - m[0], f["y"] - m[1]) < 0.3), None)
             if old is not None:
+                if old["fel"] == "moloz" and item["fel"] != "moloz":  # de departe se vedea prea puțin din el
+                    new.append(old)
                 old.update(item)
             else:
                 self.found.append(item)
