@@ -920,9 +920,10 @@ ei se înclină, ca să lumineze înainte și în patru labe. Doar desenată: ma
 
 **Tot la 1.01.2027:** lumină moale sub plăci și în camere (doar pentru vizibilitate, reglabilă) și un detector de pericole cu trei
 bare: metan, monoxid de carbon, radiații. Concentrațiile sunt inventate, pe încăperi, cu câte o sursă locală; senzorii au întârziere
-și zgomot. Valorile intră în raport și în punctajul de risc al zonei.
+și zgomot. Valorile intră în raport și în punctajul de risc al zonei. Pe camera robotului, un chenar galben încadrează sursa caldă
+pe care o vede; mărimea vine din imaginea termică.
 
-**În Isaac: netestat.** De urmărit: cât de luminos e interiorul, fereastra cu bare, salvarea fotografiilor, lumina lanternei, mersul cu politica învățată și 0.5 kg pe spate, căderea pachetului, sunetul pe Windows,
+**În Isaac: netestat.** De urmărit: cât de luminos e interiorul, fereastra cu bare, chenarul de pe camera robotului, salvarea fotografiilor, lumina lanternei, mersul cu politica învățată și 0.5 kg pe spate, căderea pachetului, sunetul pe Windows,
 fluiditatea.
 
 ## Politicile finale folosite în proiect

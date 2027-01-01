@@ -108,3 +108,30 @@ def test_hazards_follow_the_room():
     risk = assess([dict(z) for z in ZONES], None, det)
     assert risk["zone"][4]["puncte"] > assess(ZONES, None)["zone"][4]["puncte"]
     assert any("gaz" in m for m in risk["zone"][4]["masuri"])
+
+
+def test_victim_frame_fits_the_warm_body():
+    import importlib
+    import sys
+    import types
+    from pathlib import Path
+
+    pkg = types.ModuleType("trace_marks_test")  # fără `trace_isaac/__init__.py`, care cere Isaac
+    pkg.__path__ = [str(Path(__file__).resolve().parents[1] / "isaac/trace_isaac/tasks/mission")]
+    sys.modules["trace_marks_test"] = pkg
+    marks_mod, view_mod = (importlib.import_module(f"trace_marks_test.{n}") for n in ("marks", "robot_view"))
+    Marks, rectangle, unproject = marks_mod.Marks, marks_mod.rectangle, marks_mod.unproject
+    camera_matrix, project = view_mod.camera_matrix, view_mod.project
+
+    m = camera_matrix((0.0, 0.0, 1.2), 0.3)
+    assert project(m, unproject(m, 0.3, 0.7, 2.0)) == pytest.approx((0.3, 0.7))
+    body = np.array([[3.0 + a, 0.6 + b, 0.15] for a in np.linspace(-0.8, 0.8, 12) for b in (-0.2, 0.2)])
+    frame = {"points": body[None], "temps": np.full((1, len(body)), 30.0), "range": np.full((1, len(body)), 3.0)}
+    track = {"n": 3, "pos": np.array([3.0, 0.6]), "state": "victima", "nr": 1}
+    marks = Marks()
+    marks.update([track], frame)
+    (text, points), = marks.update([track], frame)
+    r = rectangle(m, points)
+    assert text == "VICTIMA 1"
+    assert all(r[0] <= u <= r[2] and r[1] <= v <= r[3] for u, v in (project(m, q) for q in body))
+    assert marks.update([track], {**frame, "temps": np.full((1, len(body)), 12.0)}) == []  # nu se mai vede: fără chenar

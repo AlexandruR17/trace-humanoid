@@ -479,6 +479,8 @@ def main():
                         viewer.robot_view.show_thermal(frame["img"])
                     if brain is not None and state == "MERS" and not brain.done:
                         brain.see(frame, pose, t)
+                    if viewer.robot_view is not None and brain is not None:
+                        viewer.robot_view.mark(brain.tracks, frame)
                 if detector is not None and t - t_hazard >= HAZARD_DT - 1e-6:
                     t_hazard = t
                     for q, level, v in detector.step(pose[0], pose[1], HAZARD_DT):

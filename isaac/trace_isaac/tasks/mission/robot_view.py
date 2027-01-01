@@ -66,6 +66,15 @@ class RobotView:
         self.window = vp.create_viewport_window(TITLE, width=size[0], height=size[1], camera_path=CAMERA)
         self.window.viewport_api.camera_path = CAMERA
         self.window.viewport_api.resolution = size
+        self.aspect = size[0] / size[1]
+        self.marks = self.layer = None
+        if thermal:
+            from .marks import MarkLayer, Marks  # noqa: PLC0415
+
+            try:
+                self.marks, self.layer = Marks(), MarkLayer(self.window)
+            except Exception as e:  # noqa: BLE001
+                print(f"[TRACE] chenarul victimei nu se poate desena ({type(e).__name__}: {e})")
         self.provider = self.ir_window = self.label = None
         if thermal:
             self.provider = ui.ByteImageProvider()
@@ -120,6 +129,16 @@ class RobotView:
             return
         rgba = np.ascontiguousarray(np.repeat(np.repeat(self._lut[img], 5, 0), 5, 1))
         self.provider.set_bytes_data(rgba.flatten().data, [rgba.shape[1], rgba.shape[0]])
+
+    def mark(self, tracks: list[dict], frame: dict):
+        """Chenar în jurul surselor calde pe care robotul le vede acum."""
+        if self.layer is None:
+            return
+        try:
+            self.layer.draw(self.matrix, self.marks.update(tracks, frame), self.aspect)
+        except Exception as e:  # noqa: BLE001  (desenul nu trebuie să oprească misiunea)
+            self.layer = None
+            print(f"[TRACE] chenarul victimei s-a oprit ({type(e).__name__}: {e})")
 
     def message(self, text: str):
         if self.label is not None:

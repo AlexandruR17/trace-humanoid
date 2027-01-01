@@ -151,6 +151,8 @@ Robotul știe doar unde e intrarea. Ajuns în camere, face singur restul:
    evacuării, drumul și riscul clădirii pe zone, cu măsuri pentru salvatori;
 7. **salvatorii intră**: montează popi sub plăci și merg pe drumul trimis, întâi la victima cu prioritate roșie.
 
+În „Camera robotului”, un chenar galben încadrează sursa caldă: „CALD: VERIFIC”, apoi „VICTIMA 1” sau „RESPINS”, ca în raport.
+
 Sub imaginea termică, fereastra „Pericole pentru om” are trei bare: gaz metan, monoxid de carbon și radiații. Se umplu după camera
 în care e robotul și devin galbene la pragul de atenție și roșii la cel de pericol; robotul anunță cu voce. Valorile sunt simulate.
 
