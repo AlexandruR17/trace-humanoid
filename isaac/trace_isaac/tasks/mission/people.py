@@ -12,6 +12,7 @@ PEOPLE = "Isaac/People/Characters"
 VICTIM = f"{PEOPLE}/F_Business_02/F_Business_02.usd"
 VICTIM2 = f"{PEOPLE}/M_Medical_01/M_Medical_01.usd"
 RESCUER = f"{PEOPLE}/original_male_adult_construction_05/male_adult_construction_05.usd"
+WAITING = ((-14.6, 2.3), (-14.2, -2.5))  # unde așteaptă salvatorii, de o parte și de alta a intrării
 # textura salvatorului e albă; culorile hainelor vin din nuanță (ca uniforma robotului: roșu și bleumarin)
 RESCUER_TINT = {
     "opaque__fabric__safetyvest": (0.72, 0.05, 0.03), "opaque__plastic__hardhat": (0.75, 0.04, 0.03),

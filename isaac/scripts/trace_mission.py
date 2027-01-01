@@ -139,7 +139,7 @@ SENSE_DT = 0.5  # [s] între două cadre termice
 HEAD = (0.06, 0.0, 0.43)  # [m] camera, față de trunchi
 HAZARD_DT = 0.2  # [s] între două măsurători de gaz, CO și radiații
 SURVEY_DT = 0.25  # [s] între două măsurători ale tavanului pentru evaluarea clădirii
-RADIO_WAIT = 0.5  # [s] de la raport până răspund salvatorii prin stație
+RADIO_WAIT = 1.0  # [s] de la trimiterea raportului până pornesc salvatorii
 CREAK = (18.0, 40.0)  # [s] pauza dintre două trosnete ale clădirii
 
 
@@ -534,7 +534,8 @@ def main():
                 if search and brain is not None and brain.done and state == "MERS":
                     switch("GASIT", f"{sum(r['tip'].startswith('victima') for r in brain.report())} victime găsite")
                     exits = make_report()
-                    t_report = t + body.say("r_raport")
+                    t_report = t
+                    body.say("r_raport")
                     tell("raport trimis; aștept salvatorii" if viewer.rescuers is not None else "raport trimis")
                 elif not search and state != "GASIT" and not rising and dist < GOAL_RADIUS:
                     switch("GASIT", f"victimă la {dist:.2f} m")
@@ -613,10 +614,24 @@ def main():
                     if men and not arrived and men[0].xy[0] > SEARCH_X:
                         arrived = True
                         body.sound("pasi_salvatori", men[0].xy)
+                    for what, i in viewer.rescuers.news:
+                        e = men[i].exit
+                        if what == "ajuns":
+                            tell(f"salvatorul {i + 1} e lângă victima {e['victima']}: oxigen și folie termică")
+                            if i == 0:
+                                body.say("s_ajuns", men[i].xy)
+                            audio.play("folie", *place(men[i].xy, body.pose, body.pose[2]))
+                            continue
+                        tell(f"VICTIMA {e['victima']} PRELUATĂ de salvatori")
+                        for tr in brain.tracks:
+                            if tr.get("nr") == e["victima"] and tr["state"] == "victima":
+                                tr["preluat"] = True
+                                if tr.get("raspunde"):
+                                    body.say("v_multumesc", tr["pos"])
+                    viewer.rescuers.news.clear()
                     if viewer.rescuers.done and not rescued:
                         rescued = True
-                        body.say("s_ajuns", men[0].xy)
-                        tell("salvatorii sunt lângă victime; misiune îndeplinită, poți închide fereastra")
+                        tell("toate victimele sunt preluate; misiune îndeplinită, poți închide fereastra")
 
                 # --- comenzi: țintă la 2 m în față pe axa coridorului, apoi victima
                 tx, ty = aim(pos)
@@ -644,6 +659,13 @@ def main():
                         vx, wz = max(CRAWL_MIN_VX, 0.3 * math.cos(err)), max(-0.5, min(0.5, 1.5 * err))
                 else:
                     vx, wz = 0.0, 0.0
+                if state == "GASIT" and brain is not None and viewer.rescuers is not None and t_state > 1.0:
+                    # se întoarce pe loc spre cea mai apropiată victimă, ca salvatorii să se vadă și pe camera lui
+                    near = min((k["pos"] for k in brain.tracks if k["state"] == "victima"), default=None,
+                               key=lambda q: math.hypot(q[0] - pose[0], q[1] - pose[1]))
+                    if near is not None:
+                        turn = wrap(math.atan2(near[1] - pose[1], near[0] - pose[0]) - heading)
+                        wz = 0.0 if abs(turn) < 0.2 else max(-0.6, min(0.6, 1.5 * turn))
                 vel_cmd.set(vx, 0.0, wz)
                 crouch = body is not None and body.height is not None and state == "MERS"
                 height_cmd.h_sampled[:] = body.height if crouch else h_nominal

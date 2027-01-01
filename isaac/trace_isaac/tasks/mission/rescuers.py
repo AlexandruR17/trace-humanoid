@@ -14,13 +14,14 @@ from . import people
 
 ROOT = "/World/TraceVisual/salvatori"
 KNEES_X, LOW_X, UP_X = -11.1, -5.7, 0.55  # [m] bazinul salvatorului: de aici în genunchi, de aici târâș, de aici în picioare
-SPEED = {"mers": 1.6, "genunchi": 0.8, "taras": 0.6}  # [m/s]
+SPEED = {"mers": 2.0, "genunchi": 1.1, "taras": 0.85}  # [m/s]
 CYCLE = {"mers": 1.45, "genunchi": 0.85, "taras": 0.75}  # [m] parcurși într-un ciclu
 N = 8  # cadre pe ciclu
 CHANGE = {("mers", "genunchi"): 4, ("genunchi", "taras"): 3, ("taras", "genunchi"): 3, ("genunchi", "mers"): 5, ("mers", "ingenuncheat"): 4}
-CHANGE_DT = 0.11  # [s] un cadru de trecere
-PROP_TIME = 3.5  # [s] montarea popilor
-START = ((-19.3, 2.6), (-18.4, -3.0))  # unde așteaptă în curte
+CHANGE_DT = 0.09  # [s] un cadru de trecere
+PROP_TIME = 2.0  # [s] montarea popilor
+START = people.WAITING
+AID, AID_DT = 6, 0.16  # cadrele mâinilor în timpul primului ajutor; [s] un cadru
 
 
 # ---------------------------------------------------------------------------------------------- posturile
@@ -80,6 +81,10 @@ def pose(mode: str, phase: float = 0.0) -> dict:
             out[f"{side}_Foot"] = (55, 0, 0)
             out |= _arm(side, (0.75 * lat, -0.35, 0.75 - 0.3 * up), (-0.45 * lat, -0.12, 0.9), (0, 0, 1))
         return out
+    if mode == "ajutor":  # în genunchi, aplecat, cu mâinile lucrând deasupra victimei
+        out = pose("ingenuncheat") | {"Hip": (30, 0, 0), "Head": (14, 0, 0), "L_Thigh": (-116, 0, -8), "R_Thigh": (-28, 0, 8)}
+        out |= _arm("L", (0.15, -0.9, -0.55 + 0.12 * s), (-0.20, -1, -0.15 + 0.25 * s))
+        return out | _arm("R", (-0.15, -0.9, -0.55 - 0.12 * s), (0.20, -1, -0.15 - 0.25 * s))
     if mode == "ingenuncheat":
         out = {"Hip": (14, 0, 0), "Head": (22, 0, 0), "L_Thigh": (-100, 0, -8), "L_Calf": (92, 0, 0), "L_Foot": (-4, 0, 0),
                "R_Thigh": (-12, 0, 8), "R_Calf": (96, 0, 0), "R_Foot": (45, 0, 0)}
@@ -111,6 +116,7 @@ def frames() -> dict[str, dict]:
         for i in range(n):
             out[f"{a}_{b}_{i}"] = between(pose(a), pose(b), (i + 1) / (n + 1))
     out["ingenuncheat_0"] = pose("ingenuncheat")
+    out |= {f"ajutor_{i}": pose("ajutor", i / AID) for i in range(AID)}
     return out
 
 
@@ -124,6 +130,7 @@ class Walker:
         self.look, self.delay = np.asarray(look_at, float), delay
         self.d, self.mode, self.t_change, self.next = 0.0, "mers", 0.0, None
         self.xy, self.yaw, self.done = self.p[0], None, False
+        self.helping, self.t_help = False, 0.0  # lucrează cu mâinile (prim ajutor)
 
     def _at(self, d):
         return np.array([np.interp(d, self.s, self.p[:, i]) for i in (0, 1)])
@@ -154,6 +161,9 @@ class Walker:
             self.yaw = want if self.yaw is None else self.yaw + float(np.clip(err, -2.5 * dt, 2.5 * dt))
         if self.next is not None:
             return f"{self.mode}_{self.next}_{min(int(self.t_change / CHANGE_DT), CHANGE[self.mode, self.next] - 1)}"
+        if self.done and self.helping:
+            self.t_help += dt
+            return f"ajutor_{int(self.t_help / AID_DT) % AID}"
         if self.done:
             return "ingenuncheat_0"
         return f"{self.mode}_{int(self.d / CYCLE[self.mode] * N) % N}"
@@ -203,6 +213,14 @@ class Rescuers:
         self.shown: list[str | None] = [None, None]
         self.men: list[Walker] = []
         self.t = 0.0
+        self.aid = None
+        try:
+            from .first_aid import FirstAid  # noqa: PLC0415
+
+            self.aid = FirstAid(stage, root, preview)
+        except Exception as e:  # noqa: BLE001
+            print(f"[TRACE] primul ajutor nu s-a putut pregăti ({type(e).__name__}: {e}); salvatorii doar ajung la victime")
+        self.news: list[tuple[str, int]] = []  # ("ajuns" | "preluat", numărul salvatorului), citite de misiune
         self._props(make_material(stage, f"{ROOT}/Looks/pop", dict(color=(0.75, 0.12, 0.03), rough=0.5, metal=0.4), root, preview),
                     make_material(stage, f"{ROOT}/Looks/lemn_pop", dict(color=(0.55, 0.40, 0.24), rough=0.8), root, preview))
 
@@ -235,12 +253,20 @@ class Rescuers:
         self.men = []
         gap = (UP_X - LOW_X) / SPEED["taras"] + 2.0  # un singur om odată sub placa cea mai joasă
         for i, e in enumerate(ready[:2]):
-            self.men.append(Walker(route(START[i], e["drum"]), e["loc"], PROP_TIME + i * gap))
+            man = Walker(route(START[i], e["drum"]), e["loc"], PROP_TIME + i * gap)
+            man.exit = e
+            if self.aid is not None:
+                man.patient = self.aid.nearest(e["loc"])
+                man.look = self.aid.people[man.patient]["xy"] - (0.25, 0.0)  # spre piept
+                self.aid.prepare(man.patient, man.p[-1])
+            self.men.append(man)
         self.t = 0.0
 
     @property
     def done(self) -> bool:
-        return bool(self.men) and all(m.done for m in self.men)
+        """Toți au ajuns și, dacă se poate, toate victimele sunt preluate."""
+        return bool(self.men) and all(m.done for m in self.men) and (
+            self.aid is None or all(self.aid.people[m.patient]["done"] for m in self.men))
 
     def update(self, dt: float):
         if not self.men:
@@ -248,8 +274,18 @@ class Rescuers:
         self.t += dt
         if self.t - dt < PROP_TIME <= self.t:
             self._UG.Imageable(self.stage.GetPrimAtPath(f"{ROOT}/popi")).MakeVisible()
+        for k in self.aid.update(dt) if self.aid is not None else ():
+            i = next(i for i, m in enumerate(self.men) if m.patient == k)
+            self.men[i].helping = False
+            self.news.append(("preluat", i))
         for i, man in enumerate(self.men):
+            was = man.done
             name = man.step(dt)
+            if man.done and not was:
+                self.news.append(("ajuns", i))
+                if self.aid is not None:
+                    man.helping = True
+                    self.aid.start(man.patient)
             c, s = math.cos(man.yaw + math.pi / 2), math.sin(man.yaw + math.pi / 2)  # modelul privește spre −y
             self.op[i].Set(self._Gf.Matrix4d(c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, float(man.xy[0]), float(man.xy[1]), 0, 1))
             if name != self.shown[i]:

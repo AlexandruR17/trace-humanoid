@@ -983,4 +983,21 @@ porniri corecte, 85–102 s.
 Dacă placa video nu ține pasul, scriptul desenează 25 de cadre/s în loc de 50; la final scrie cât a durat în realitate o
 secundă de misiune. `--ritm sigur` readuce vitezele robotului de dinainte.
 
-**În Isaac: netestat.** De urmărit: mersul la 0.75 m/s, oprirea în fața plăcilor și întoarcerile pe loc.
+**În Isaac:** misiunea funcționează cum trebuie, observat de operator la 1.01.2027 (M14 și M15 împreună), fără log salvat aici.
+
+### M16. Salvatorii ajung mai repede și dau primul ajutor
+
+- **Mai repede:** așteaptă lângă intrare, pornesc la 1 s după trimiterea raportului (nu după ce se termină replicile) și se
+  mișcă cu 2.0 / 1.1 / 0.85 m/s (mers, genunchi, târâș). Sub placa joasă rămâne câte un singur om odată.
+- **Primul ajutor** (`first_aid.py`, doar vizual): butelie și mască de oxigen, apoi folia termică derulată peste victimă.
+  Folia e calculată pe forma corpului, ca o plasă care cade peste el. Victima conștientă mulțumește.
+- **Robotul** se întoarce pe loc spre victimă; pe camera lui chenarul devine verde, „VICTIMA 2: PRELUATA”.
+- **Tasta 4** mută camera principală pe primul salvator.
+
+| De la raport, în simularea cinematică (nu în Isaac) | M15 | M16 |
+|---|---|---|
+| Ultimul salvator lângă victimă | 48 s | 30 s |
+| Toate victimele preluate, cu prim ajutor | – | 35 s |
+| Toată misiunea | 180 s | 166 s |
+
+**În Isaac: netestat.** De urmărit: întoarcerea robotului pe loc după raport și cum arată folia.

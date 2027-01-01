@@ -17,6 +17,7 @@ se afișează două copii vizuale (întreagă / în secțiune). Fizica și senzo
 Taste (în fereastra Isaac):
   C  urmărire pornită / oprită (oprită = cameră liberă, cu mouse-ul)
   1  urmărire din spate        2  urmărire laterală (secțiune)        3  de sus (secțiune)
+  4  urmărește primul salvator (după raport)
   V  blocul întreg / în secțiune
   L  lanterna pornită / oprită
   I  lumina din interior pornită / oprită       + / −  mai multă / mai puțină
@@ -31,7 +32,7 @@ import trimesh
 
 CONCRETE = (0.58, 0.56, 0.53)
 HELP = (
-    "[TRACE] cameră:  C = urmărire / cameră liberă   1 = din spate   2 = lateral   3 = de sus   "
+    "[TRACE] cameră:  C = urmărire / cameră liberă   1 = din spate   2 = lateral   3 = de sus   4 = salvator   "
     "V = bloc întreg / secțiune   L = lanternă   I = lumină interior   +/- = mai multă / mai puțină"
 )
 
@@ -235,6 +236,10 @@ class MissionViewer:
             self.mode, self.follow, self.cut = "lateral", True, True
         elif k in ("KEY_3", "NUMPAD_3", "3"):
             self.mode, self.follow, self.cut = "sus", True, True
+        elif k in ("KEY_4", "NUMPAD_4", "4"):
+            self.mode, self.follow, self.cut = "salvator", True, False
+            if not (self.rescuers and self.rescuers.men):
+                print("[TRACE] salvatorii intră după raport; până atunci camera rămâne pe robot")
         elif k == "V":
             self.cut = not self.cut
         elif k == "L":
@@ -268,7 +273,11 @@ class MissionViewer:
             self.lamp.update(*torso, heading, min(c_rob, self.ceiling_at(*torso[0][:2])))
         if not self.follow:
             return
-        if self.mode == "spate":
+        if self.mode == "salvator" and self.rescuers is not None and self.rescuers.men and self.rescuers.men[0].yaw is not None:
+            man = self.rescuers.men[0]
+            x, y, heading = float(man.xy[0]), float(man.xy[1]), man.yaw
+            c_rob = min(self.ceiling_at(x, y), self.ceiling_at(x + math.cos(heading), y + math.sin(heading)))
+        if self.mode in ("spate", "salvator"):
             ex, ey = x - 2.4 * math.cos(heading), y - 2.4 * math.sin(heading)
             h = min(1.7, min(c_rob, self.ceiling_at(ex, ey), self.ceiling_at((x + ex) / 2, (y + ey) / 2)) - 0.2)
             eye, target = (ex, ey, max(0.25, h)), (x + 0.8 * math.cos(heading), y + 0.8 * math.sin(heading), 0.35)

@@ -11,13 +11,15 @@ import numpy as np
 
 from .search import AIR, FAR, HFOV
 
-YELLOW, DARK = 0xFF00D6FF, 0xFF1D1814  # AABBGGRR
+YELLOW, GREEN, DARK = 0xFF00D6FF, 0xFF5FD04A, 0xFF1D1814  # AABBGGRR
 NEAR = 1.1  # [m] cât de departe de centrul urmei mai ține un punct cald de ea
 VOXEL = 0.08  # [m]
 MIN_PIXELS = 4
 
 
 def label(track: dict) -> str:
+    if track.get("preluat"):
+        return f"VICTIMA {track.get('nr', '')}: PRELUATA"
     return {"victima": f"VICTIMA {track.get('nr', '')}".strip(), "respins": "RESPINS"}.get(track["state"], "CALD: VERIFIC")
 
 
@@ -95,12 +97,13 @@ class MarkLayer:
                 continue
             self.drawn = True
             sc, at = self.sc, lambda u, v: unproject(m, u, v, r[4], aspect)  # noqa: B023
+            ink = GREEN if text.endswith("PRELUATA") else YELLOW
             with self.view.scene:
-                for color, thick in ((DARK, 6), (YELLOW, 3)):
+                for color, thick in ((DARK, 6), (ink, 3)):
                     for a, b, c in corners(r):
                         sc.Line(at(*a), at(*b), color=color, thickness=thick)
                         sc.Line(at(*b), at(*c), color=color, thickness=thick)
                 v = r[1] - 0.015 if r[1] > 0.08 else r[1] + 0.07  # lângă marginea de sus, textul intră în chenar
-                for color, off in ((DARK, 0.003), (YELLOW, 0.0)):
+                for color, off in ((DARK, 0.003), (ink, 0.0)):
                     with sc.Transform(transform=sc.Matrix44.get_translation_matrix(*at(r[0] + 0.005 + off, v + off))):
                         sc.Label(text, alignment=self.ui.Alignment.LEFT_BOTTOM, color=color, size=22)

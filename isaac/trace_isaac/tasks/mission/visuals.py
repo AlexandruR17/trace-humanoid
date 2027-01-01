@@ -521,7 +521,7 @@ def spawn_site(stage, prim_path: str, cfg, root: str | None = None, local=None, 
     spawn_person(stage, f"{prim_path}/victima", root, people.VICTIM, people.POSE_VICTIM, lying, (vx, vy), local, True, preview)
     vx, vy, _ = cfg.victim2_pos
     spawn_person(stage, f"{prim_path}/victima_2", root, people.VICTIM2, people.POSE_VICTIM2, lying, (vx, vy), local, True, preview)
-    for i, (pose, yaw, xy) in enumerate(((people.POSE_STAND, 65, (-19.3, 2.6)), (people.POSE_RADIO, 120, (-18.4, -3.0)))):
+    for i, (pose, yaw, xy) in enumerate(((people.POSE_STAND, 65, people.WAITING[0]), (people.POSE_RADIO, 120, people.WAITING[1]))):
         spawn_person(stage, f"{prim_path}/salvator_{i}", root, people.RESCUER, pose, people.euler((0, 0, yaw)), xy, local,
                      False, preview)
     return top.GetPrim()

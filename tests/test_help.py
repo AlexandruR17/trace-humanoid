@@ -153,3 +153,45 @@ def test_faster_quad_gait_keeps_the_same_poses():
     slow.v, fast.v = 0.2, 0.26  # aceeași lungime a pasului, pași mai deși
     slow.phase = fast.phase = 0.3
     assert np.allclose(slow._lookup(), fast._lookup())
+
+
+def test_foil_covers_the_body_and_lies_on_the_floor():
+    import importlib
+    import sys
+    import types
+    from pathlib import Path
+
+    pytest.importorskip("trimesh")
+    pkg = types.ModuleType("trace_aid_test")
+    pkg.__path__ = [str(Path(__file__).resolve().parents[1] / "isaac/trace_isaac/tasks/mission")]
+    sys.modules["trace_aid_test"] = pkg
+    aid = importlib.import_module("trace_aid_test.first_aid")
+    rng = np.random.default_rng(0)
+    a = rng.uniform(0, np.pi, 6000)  # trunchi: jumătate de cilindru cu raza de 15 cm
+    body = np.c_[rng.uniform(0, 1.2, 6000), 2 + 0.15 * np.cos(a), 0.15 * np.sin(a)]
+    xs, ys, z = aid.drape(body, 0.0, 1.2, rng)
+    top = z[np.round(body[:, 0] / aid.CELL).astype(int), np.round((body[:, 1] - ys[0]) / aid.CELL).astype(int)]
+    assert (top > body[:, 2] - 0.02).all() and z.max() < 0.25  # peste corp, fără să iasă prin folie
+    assert z[:, [0, -1]].max() < 0.06 and z.min() > 0  # marginile ajung pe podea
+
+
+def test_rescuers_reach_victims_one_at_a_time_under_the_low_slab():
+    import importlib
+    import sys
+    import types
+    from pathlib import Path
+
+    pkg = types.ModuleType("trace_resc_test")
+    pkg.__path__ = [str(Path(__file__).resolve().parents[1] / "isaac/trace_isaac/tasks/mission")]
+    sys.modules["trace_resc_test"] = pkg
+    r = importlib.import_module("trace_resc_test.rescuers")
+    gap = (r.UP_X - r.LOW_X) / r.SPEED["taras"] + 2.0
+    drums = [np.array([[1.2, 0], [7.6, -1.2], [9.3, 0.6]]), np.array([[1.2, 0], [4.0, -0.35]])]
+    men = [r.Walker(r.route(r.START[i], d), (9.5, 1.5), r.PROP_TIME + i * gap) for i, d in enumerate(drums)]
+    t = 0.0
+    while not all(m.done for m in men) and t < 60:
+        for m in men:
+            m.step(0.02)
+        t += 0.02
+        assert sum(-4.5 < m.xy[0] < -0.5 for m in men) <= 1
+    assert t < 32

@@ -133,6 +133,8 @@ răsturnată, victima cu picioarele sub o placă, doi salvatori. Robotul și sen
 din `site.py`, neschimbate. Modelele și texturile sunt ale NVIDIA și se descarcă de pe serverul lor la prima rulare (nu
 sunt în repo). `--decor simplu` revine la piesele colorate.
 
+După raport, salvatorii intră, le pun victimelor mască de oxigen și folie termică, iar misiunea se încheie.
+
 Robotul merge implicit în ritm rapid (~3 min cu tot cu salvatorii); `--ritm sigur` readuce vitezele dinainte.
 
 Pentru teste rapide există și scena simplă `TRACE-G1-Mission-Corridor` (`building.py`), cu opțiunea `--scene coridor`.
@@ -208,6 +210,7 @@ sol, spațiul liber, viteza reală și comanda. Aceleași coloane se scriu la fi
 | `2` | urmărire laterală, cu blocul în secțiune (fără peretele dinspre cameră și fără plăcile de deasupra) |
 | `3` | urmărire de sus, cu blocul în secțiune |
 | `V` | blocul întreg / în secțiune |
+| `4` | după raport, urmărește primul salvator |
 | `L` | lanterna de pe casca robotului pornită / oprită |
 | `I` | lumina din interior pornită / oprită |
 | `+` / `-` | mai multă / mai puțină lumină în interior (la pornire: `--lumina 2`) |
