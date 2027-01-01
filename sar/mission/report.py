@@ -1,25 +1,38 @@
-"""Raportul pentru salvatori: o pagină HTML de sine stătătoare (fără internet), cu planul, secțiunea și măsurile."""
+"""Raportul pentru salvatori: document A4 într-un singur fișier HTML, cu fotografii, plan, secțiune, măsuri și jurnal."""
 from __future__ import annotations
 
 import html
+import re
 
 COLORS = {"mediu": "#e0a100", "ridicat": "#d9581c", "foarte ridicat": "#b3161b"}
 TRIAGE = {"roșu": "#b3161b", "galben": "#e0a100"}
 
 CSS = """
 :root{color-scheme:light}*{box-sizing:border-box}
-body{margin:0;background:#eef0f2;color:#1b2430;font:16px/1.5 system-ui,"Segoe UI",Arial,sans-serif}
-main{max-width:1040px;margin:0 auto;padding:28px 22px 60px}
-header{background:#16263d;color:#fff;padding:22px}header div{max-width:1040px;margin:0 auto;padding:0 0 0 0}
-h1{margin:0;font-size:26px}h2{font-size:19px;margin:30px 0 10px}p{margin:6px 0}
-.muted{color:#5a6675}.first{background:#fff;border:2px solid #b3161b;border-radius:8px;padding:14px 18px;margin-top:20px}
-.first ol{margin:6px 0 0;padding-left:22px}.first li{margin:4px 0}
-.scroll{overflow-x:auto;background:#fff;border-radius:8px;padding:10px}
-table{border-collapse:collapse;width:100%;background:#fff;border-radius:8px;overflow:hidden}
-th,td{text-align:left;padding:9px 11px;border-bottom:1px solid #e3e7eb;vertical-align:top}th{background:#e3e8ee;font-size:14px}
-.zone{white-space:nowrap}.tag{display:inline-block;color:#fff;border-radius:4px;padding:1px 8px;font-weight:600;white-space:nowrap}
-svg{display:block;width:100%;min-width:680px;height:auto}ul{margin:0;padding-left:18px}
-@media print{body{background:#fff}header{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+body{margin:0;background:#d5d9de;color:#14181d;font:14.5px/1.5 "Segoe UI",Arial,"Liberation Sans",sans-serif}
+.page{max-width:860px;margin:24px auto;background:#fff;padding:44px 52px 40px;box-shadow:0 1px 8px rgba(0,0,0,.25)}
+.top{display:flex;justify-content:space-between;gap:24px;border-bottom:3px double #1d2b45;padding-bottom:12px}
+.top b{display:block;font-size:16px;letter-spacing:.04em;color:#1d2b45}.top div:last-child{text-align:right;white-space:nowrap}
+h1{font-size:23px;text-align:center;margin:26px 0 2px;letter-spacing:.05em}.sub{text-align:center;margin:0 0 6px}
+.mark{text-align:center;margin:10px 0 20px}.mark span{display:inline-block;border:2px solid #b3161b;color:#b3161b;font-weight:700;padding:2px 14px;letter-spacing:.1em}
+h2{font-size:16px;margin:28px 0 8px;color:#1d2b45;border-bottom:1px solid #1d2b45;padding-bottom:3px}p{margin:6px 0}
+h2,h3,.cap{break-after:avoid}.muted{color:#4d5866;font-size:13px}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:6px 9px;border:1px solid #9aa4b0;vertical-align:top}
+th{background:#e9edf2;font-weight:600}tr,figure,.victim{break-inside:avoid}.id th{width:200px}
+.scroll{overflow-x:auto}.zone{white-space:nowrap}ul,ol{margin:4px 0;padding-left:20px}td ul{margin:0;padding-left:16px}
+.tag{display:inline-block;color:#fff;border-radius:2px;padding:0 7px;font-weight:600;white-space:nowrap}
+svg{display:block;width:100%;height:auto}svg.wide{min-width:600px}
+figure{margin:0}figure .im{position:relative;border:1px solid #6c7683;background:#20262e;aspect-ratio:16/10;overflow:hidden}
+figure img{display:block;width:100%;height:100%;object-fit:cover}.im svg{position:absolute;inset:0;height:100%}
+figcaption{font-size:13px;margin-top:4px}.none{color:#cfd6de;display:flex;height:100%;align-items:center;justify-content:center;font-size:13px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px 16px}.victim{margin-top:16px}.victim h3{font-size:15px;margin:0 0 6px}
+.victim table{margin-top:8px}.log td:first-child{white-space:nowrap;width:84px;font-variant-numeric:tabular-nums}
+.sign{display:grid;grid-template-columns:1fr 1fr 1fr;gap:26px;margin-top:22px;break-inside:avoid}.sign b{display:block}.sign i{display:block;border-bottom:1px solid #14181d;height:46px;margin-bottom:4px}
+footer{margin-top:26px;border-top:1px solid #9aa4b0;padding-top:8px}
+@media(max-width:640px){.page{padding:22px 16px;margin:0}.grid,.sign{grid-template-columns:1fr}.top{flex-wrap:wrap}.id th{width:120px}}
+.log td,.log th{padding:3px 9px}
+@page{size:A4;margin:15mm 14mm}
+@media print{body{background:#fff;font-size:11.5px}.page{margin:0;padding:0;max-width:none;box-shadow:none}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}.scroll{overflow:visible}svg.wide{min-width:0}}
 """
 
 
@@ -47,7 +60,7 @@ def _section(zones, path, victims) -> str:
     sx = 960 / (x1 - x0)
     sy, base = 46.0, 178.0
     X = lambda x: 20 + (x - x0) * sx  # noqa: E731
-    out = [f'<svg viewBox="0 0 1000 226" role="img" aria-label="Secțiune pe lungul drumului"><rect x="0" y="{base}" width="1000" '
+    out = [f'<svg class="wide" viewBox="0 0 1000 226" role="img" aria-label="Secțiune pe lungul drumului"><rect x="0" y="{base}" width="1000" '
            'height="8" fill="#7b8794"/>']
     for z in zones:
         a, b = X(z["x0"]), X(z["x1"])
@@ -70,14 +83,14 @@ def _section(zones, path, victims) -> str:
     return "".join(out) + "</svg>"
 
 
-def _plan(grid, path, found, exits) -> str:
+def _plan(grid, path, found, exits, photos=()) -> str:
     """Planul camerelor, așa cum le-a văzut robotul, cu drumul lui."""
     x0, y0, res, occ, free = grid
     nx, ny = len(occ), len(occ[0])
     k = 1000 / (nx * res)
     H = ny * res * k
     X, Y = (lambda x: (x - x0) * k), (lambda y: H - (y - y0) * k)  # noqa: E731
-    out = [f'<svg viewBox="0 0 1000 {H:.0f}" role="img" aria-label="Planul camerelor"><rect width="1000" height="{H:.0f}" fill="#c9d0d8"/>']
+    out = [f'<svg class="wide" viewBox="0 0 1000 {H:.0f}" role="img" aria-label="Planul camerelor"><rect width="1000" height="{H:.0f}" fill="#c9d0d8"/>']
     for cells, color in ((free, "#ffffff"), (occ, "#4d5966")):
         for i in range(nx):
             j = 0
@@ -105,51 +118,129 @@ def _plan(grid, path, found, exits) -> str:
         else:
             anchor = "end" if x > 800 else "start"
             out.append(f'<text x="{x - 6 if x > 800 else x:.0f}" y="{y:.0f}" text-anchor="{anchor}" font-size="17" fill="#1b2430">{_e(r["tip"])}</text>')
+    for i, p in enumerate(photos, 1):  # de unde a fost făcut fiecare cadru
+        if x0 <= p["x"] <= x0 + nx * res and y0 <= p["y"] <= y0 + ny * res:
+            x, y = X(p["x"]), Y(p["y"])
+            out.append(f'<rect x="{x - 14:.0f}" y="{y - 11:.0f}" width="28" height="22" rx="3" fill="#1d2b45"/><text x="{x:.0f}" '
+                       f'y="{y + 5:.0f}" text-anchor="middle" font-size="14" font-weight="700" fill="#fff">F{i}</text>')
     return "".join(out) + "</svg>"
 
 
-def build(when: str, risk: dict, found: list[dict], path: list, grid, exits: list[dict], duration: float) -> str:
+def _say(m: str) -> str:
+    """Mesajul din consolă, scris ca într-un document: majusculă, virgulă zecimală."""
+    m = re.sub(r"\((-?[\d.]+), (-?[\d.]+)\)", r"(\1; \2)", m)
+    m = re.sub(r"(\d)\.(\d)", r"\1,\2", m)
+    return m[0].upper() + m[1:]
+
+
+def _clock(t: float) -> str:
+    return f"{int(t) // 60:02d}:{int(t) % 60:02d}"
+
+
+def _image(src, mark=None, label="", alt="") -> str:
+    if not src:
+        return '<div class="im"><div class="none">cadru indisponibil</div></div>'
+    over = ""
+    if mark:  # colțuri în jurul sursei, ca pe un ecran de operator
+        u, v = mark[0] * 160, mark[1] * 100
+        a, b = 24, 15
+        u, v = min(max(u, a + 2), 158 - a), min(max(v, b + 9), 98 - b)
+        d = "".join(f"M{u + i * a:.1f} {v + j * (b - 6):.1f}V{v + j * b:.1f}H{u + i * (a - 7):.1f}" for i in (-1, 1) for j in (-1, 1))
+        over = (f'<svg viewBox="0 0 160 100" preserveAspectRatio="none"><path d="{d}" fill="none" stroke="#ffd600" stroke-width="1"/>'
+                f'<text x="{u - a:.1f}" y="{v - b - 2:.1f}" font-size="5.5" font-weight="700" fill="#ffd600" stroke="#14181d" stroke-width="1.2" paint-order="stroke">{_e(label)}</text></svg>')
+    return f'<div class="im"><img src="{src}" alt="{_e(alt)}">{over}</div>'
+
+
+def build(when, risk: dict, found: list[dict], path: list, grid, exits: list[dict], duration: float, photos: list[dict] = (),
+          log: list[tuple[float, str]] = ()) -> str:
+    """`when`: datetime; `photos`: din `Photos.collect`; `log`: (secunda, mesajul) din misiune."""
     victims = victims_in_order(found)
     zones = risk["zone"]
+    number = {id(p): i for i, p in enumerate(photos, 1)}
     measures: dict[str, list[int]] = {}  # fiecare măsură, cu zonele în care se aplică
     for i, z in sorted(enumerate(zones, 1), key=lambda k: -k[1]["puncte"]):
         for m in z["masuri"]:
             measures.setdefault(m, []).append(i)
-    order = "".join(
-        f'<li>{_tag((v.get("prioritate") or "necunoscută").upper(), TRIAGE.get(v.get("prioritate"), "#555"))} '
-        f'<b>{_e(v["tip"].capitalize())}</b>, la x = {_n(v["x"], " m")}, y = {_n(v["y"], " m")}: {_e(v.get("motiv", "stare neevaluată"))}</li>'
-        for v in victims)
-    rows_v = "".join(
-        f'<tr><td>{_e(v["tip"].capitalize())}</td><td>{_tag(v.get("prioritate") or "–", TRIAGE.get(v.get("prioritate"), "#555"))}</td>'
-        f'<td>{"da, a bătut de " + str(v["batai"]) + " ori" if v.get("raspunde") and v.get("batai") else "da" if v.get("raspunde") else "nu"}</td>'
-        f'<td>{str(v["respiratie"]) + "/min" if v.get("respiratie") else "neconfirmată"}</td>'
-        f'<td>{_n(v["temperatura"], " °C", 0)}</td><td>{_e(v.get("lasat", "–"))}</td></tr>' for v in victims)
+
+    def zone_of(x):
+        near = min(enumerate(zones, 1), key=lambda k: max(k[1]["x0"] - x, x - k[1]["x1"], 0), default=None)
+        return f"Zona {near[0]} ({near[1]['nume']})" if near else ""
+
+    def figure(p, src, what, mark=None, label="") -> str:
+        return (f'<figure>{_image(src, mark, label, what)}<figcaption><b>Foto F{number[id(p)]}.</b> {_e(what)}, '
+                f'{_clock(p["t"])} de la start</figcaption></figure>')
+
+    def heat(p) -> str:
+        return (f'<figure>{_image(p["termic"], None, "", "imagine termică")}<figcaption><b>Foto F{number[id(p)]}, termic.</b> '
+                "Galben = cald, violet = rece</figcaption></figure>")
+
+    def tag(v):
+        return _tag((v.get("prioritate") or "neevaluată").upper(), TRIAGE.get(v.get("prioritate"), "#555"))
+
+    def card(i, v) -> str:
+        p = next((p for p in photos if p["cheie"] == v["tip"]), None)
+        pair = ""
+        if p:
+            pair = f'<div class="grid">{figure(p, p["color"], v["tip"].capitalize() + ", " + p["text"], p["semn"], v["tip"].upper())}{heat(p)}</div>'
+        answer = "nu" if not v.get("raspunde") else f'da, a bătut de {v["batai"]} ori' if v.get("batai") else "da"
+        breath = f'{v["respiratie"]}/min, mișcare a pieptului {_n(v.get("miscare_mm"), " mm", 0)}' if v.get("respiratie") else "neconfirmată"
+        return (f'<div class="victim"><h3>2.{i}. {_e(v["tip"].capitalize())} {tag(v)}</h3>{pair}<table>'
+                f'<tr><th>Poziție</th><td>x = {_n(v["x"], " m")}, y = {_n(v["y"], " m")}; {_e(zone_of(v["x"]))}</td>'
+                f'<th>Răspunde</th><td>{answer}</td></tr><tr><th>Respirație</th><td>{breath}</td>'
+                f'<th>Temperatură</th><td>{_n(v["temperatura"], " °C", 0)}</td></tr><tr><th>Motivul priorității</th>'
+                f'<td>{_e(v.get("motiv", "stare neevaluată"))}</td><th>Lăsat lângă victimă</th><td>{_e(v.get("lasat", "–"))}</td></tr></table></div>')
+
+    cards = "".join(card(i, v) for i, v in enumerate(victims, 1)) or "<p>Nu a fost găsită nicio victimă.</p>"
+    rest = ""
+    for r in found:
+        if r["tip"].startswith("victima"):
+            continue
+        p = next((p for p in photos if p["cheie"] == r["tip"] and abs(p["x"] - r["x"]) < 4), None)
+        rest += (f'<div class="victim"><h3>{_e(r["tip"].capitalize())}</h3><p>Sursă caldă la x = {_n(r["x"], " m")}, '
+                 f'y = {_n(r["y"], " m")}, {_n(r["temperatura"], " °C", 0)}'
+                 f'{": temperatura nu e de om, sursa a fost respinsă" if "fals" in r["tip"] else ""}.</p>'
+                 + (f'<div class="grid">{figure(p, p["color"], p["text"].capitalize(), p["semn"], "RESPINS")}{heat(p)}</div>' if p else "") + "</div>")
+    shots = "".join(figure(p, p["color"], f'{zone_of(p["x"])}: {p["text"][0].lower() + p["text"][1:]}') for p in photos
+                    if p["cheie"] == "zona" and p["color"])
     rows_z = "".join(
         f'<tr><td><b>{i}</b></td><td class="zone">{_e(z["nume"])}<br><span class="muted">x {_n(z["x0"])} … {_n(z["x1"])} m</span></td>'
         f'<td>{_n(z["inaltime"], " m", 2)}</td><td>{_n(z["latime"], " m")}</td><td>{_e(z["pereti"] or "–")}</td>'
         f'<td>{_tag(z["risc"], COLORS[z["risc"]])}</td>'
         f'<td><ul>{"".join(f"<li>{_e(m)}</li>" for m in z["motive"]) or "<li>fără semne vizibile</li>"}</ul></td></tr>'
         for i, z in enumerate(zones, 1))
-    others = [r for r in found if not r["tip"].startswith("victima")]
-    rest = "".join(f'<p>{_e(r["tip"].capitalize())}: x = {_n(r["x"], " m")}, y = {_n(r["y"], " m")}, {_n(r["temperatura"], " °C", 0)}.</p>'
-                   for r in others)
+    steps = "".join(f"<tr><td>{_clock(t)}</td><td>{_e(_say(m))}</td></tr>" for t, m in log if m)
+    order = "; ".join(f'{i}. {v["tip"]} ({v.get("prioritate") or "neevaluată"})' for i, v in enumerate(victims, 1)) or "–"
+    sections = [
+        ("Rezumat", f"""<table class="id"><tr><th>Risc la intrare</th><td>{_tag(risk["risc_general"].upper(), COLORS[risk["risc_general"]])}</td></tr>
+<tr><th>Victime găsite</th><td>{len(victims)}</td></tr><tr><th>Ordinea evacuării</th><td>{_e(order)}</td></tr>
+<tr><th>Stabilitate</th><td>{_e(risk["stabilitate"]["text"])}</td></tr></table>"""),
+        ("Victime", cards + rest + '<p class="muted">Prioritatea urmează regulile START. Robotul nu declară niciodată decesul.</p>'),
+        ("Măsuri înainte de intrare", "<ul>" + "".join(
+            f"<li><b>{'Zona' if len(k) == 1 else 'Zonele'} {', '.join(map(str, sorted(k)))}:</b> {_e(m)}</li>" for m, k in measures.items())
+         + "</ul>"),
+        ("Starea clădirii, pe zone", f"""<div class="scroll">{_section(zones, path, victims)}</div><div class="scroll"><table>
+<tr><th>Nr.</th><th>Zona</th><th>Înălțime</th><th>Lățime</th><th>Sprijin</th><th>Risc</th><th>Constatări</th></tr>{rows_z}</table></div>"""),
+        ("Fotografii pe traseu", f'<div class="grid">{shots}</div>') if shots else None,
+        ("Planul camerelor și drumul de acces", f"""<div class="scroll">{_plan(grid, path, found, exits, photos)}</div>
+<p class="muted">Alb = văzut liber, gri închis = obstacol, gri deschis = nevăzut. Linie albastră = drumul robotului; linie întreruptă =
+drumul propus până la fiecare victimă; F = locul fotografiei. Coordonatele sunt față de centrul blocului; x crește spre interior.</p>"""),
+        ("Jurnalul misiunii", f'<table class="log"><tr><th>Timp</th><th>Eveniment</th></tr>{steps}</table>') if steps else None,
+        ("Limitele evaluării", f'<p>{_e(risk["nota"])}</p><p>Răspunsul victimelor, respirația și distanțele provin din simulare.</p>'),
+    ]
+    body = "".join(f"<section><h2>{i}. {title}</h2>{text}</section>" for i, (title, text) in enumerate(filter(None, sections), 1))
+    nr = when.strftime("TRACE-%Y%m%d-%H%M")
     return f"""<!DOCTYPE html><html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Raport TRACE pentru salvatori</title><style>{CSS}</style></head><body>
-<header><div><h1>Raport pentru salvatori</h1><p>Robotul TRACE, {_e(when)}. Căutarea a durat {duration / 60:.0f} min.
-Simulare, proiect studențesc: nu e un document oficial.</p></div></header><main>
-<section class="first"><p><b>Risc la intrare: {_tag(risk["risc_general"], COLORS[risk["risc_general"]])}</b></p>
-<p><b>Ordinea evacuării</b></p><ol>{order or "<li>nicio victimă găsită</li>"}</ol></section>
-<h2>Înainte de intrare</h2><ul>{"".join(f"<li><b>{'Zona' if len(k) == 1 else 'Zonele'} {', '.join(map(str, sorted(k)))}:</b> {_e(m)}</li>" for m, k in measures.items())}</ul>
-<p class="muted">{_e(risk["nota"])}</p>
-<h2>Drumul, în secțiune</h2><div class="scroll">{_section(zones, path, victims)}</div>
-<h2>Riscul pe zone</h2><div class="scroll"><table><tr><th>Nr.</th><th>Zona</th><th>Înălțime</th><th>Lățime</th><th>Sprijin</th><th>Risc</th>
-<th>De ce</th></tr>{rows_z}</table></div>
-<p>Stabilitate: {_e(risk["stabilitate"]["text"])}.</p>
-<h2>Planul camerelor</h2><div class="scroll">{_plan(grid, path, found, exits)}</div>
-<p class="muted">Alb = văzut liber, gri închis = obstacol, gri deschis = nevăzut. Linie albastră = drumul robotului; linie întreruptă = drumul propus până la fiecare victimă.</p>
-<h2>Victimele</h2><div class="scroll"><table><tr><th>Cine</th><th>Prioritate</th><th>Răspunde</th><th>Respirație</th><th>Temperatură</th>
-<th>Ce a lăsat robotul</th></tr>{rows_v}</table></div>{rest}
-<p class="muted">Prioritatea urmează regulile START. Robotul nu declară niciodată decesul. Coordonatele sunt față de centrul blocului; x crește
-spre interior.</p></main></body></html>"""
-
-
+<title>Raport {nr}</title><style>{CSS}</style></head><body><main class="page">
+<div class="top"><div><b>PROIECT TRACE</b>Robot umanoid pentru căutare și salvare<br>Unitree G1</div>
+<div>Nr. <strong>{nr}</strong><br>Data: {when.strftime("%d.%m.%Y")}<br>Ora: {when.strftime("%H:%M")}</div></div>
+<h1>RAPORT DE RECUNOAȘTERE</h1><p class="sub">privind victimele și starea imobilului prăbușit</p>
+<p class="mark"><span>EXERCIȚIU – SIMULARE</span></p>
+<table class="id"><tr><th>Către</th><td>Comandantul intervenției, echipa de salvare</td></tr>
+<tr><th>Obiectiv</th><td>Bloc de locuințe prăbușit parțial (cartier simulat)</td></tr>
+<tr><th>Durata recunoașterii</th><td>{int(duration) // 60} min {int(duration) % 60} s</td></tr>
+<tr><th>Mijloace folosite</th><td>cameră color, cameră termică, măsurători de distanță, microfoane</td></tr></table>
+{body}
+<div class="sign"><div>Întocmit<i></i><b>Robotul TRACE</b>generat automat</div><div>Verificat<i></i><b>Operatorul robotului</b>nume, semnătură</div>
+<div>Luat la cunoștință<i></i><b>Comandantul intervenției</b>nume, semnătură</div></div>
+<footer class="muted">{nr}. Document generat într-un proiect studențesc. Nu este emis de IGSU și nu are valoare oficială.</footer>
+</main></body></html>"""

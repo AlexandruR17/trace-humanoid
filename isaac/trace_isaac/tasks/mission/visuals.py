@@ -392,6 +392,10 @@ def make_material(stage, path: str, spec: dict, root: str, preview: bool = False
     else:
         sh.CreateInput("diffuse_color_constant", T.Color3f).Set(Gf.Vec3f(*spec["color"]))
         sh.CreateInput("metallic_constant", T.Float).Set(float(spec.get("metal", 0.0)))
+    if "glow" in spec:  # suprafață care luminează
+        sh.CreateInput("enable_emission", T.Bool).Set(True)
+        sh.CreateInput("emissive_color", T.Color3f).Set(Gf.Vec3f(*spec["color"]))
+        sh.CreateInput("emissive_intensity", T.Float).Set(float(spec["glow"]))
     if "orm" not in tex:
         sh.CreateInput("reflection_roughness_constant", T.Float).Set(float(spec.get("rough", 0.8)))
     sh.CreateOutput("out", T.Token)
@@ -417,6 +421,8 @@ def make_material(stage, path: str, spec: dict, root: str, preview: bool = False
             col.ConnectToSource(tx.CreateOutput("rgb", T.Float3))
         else:
             col.Set(Gf.Vec3f(*spec["color"]))
+        if "glow" in spec:
+            pv.CreateInput("emissiveColor", T.Color3f).Set(Gf.Vec3f(*spec["color"]))
         mat.CreateSurfaceOutput().ConnectToSource(pv.CreateOutput("surface", T.Token))
     return mat
 

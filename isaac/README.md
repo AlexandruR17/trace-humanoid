@@ -146,7 +146,8 @@ Robotul știe doar unde e intrarea. Ajuns în camere, face singur restul:
 4. **decide** de la cel mult ~2.3 m: 28–38 °C = om, altfel sursă falsă. Dacă bătăile vin din direcția lui, „răspunde”;
 5. **ajută victima**: o întreabă dacă aude, numără bătăile, îi măsoară respirația și îi dă o prioritate (galben sau roșu);
    celei conștiente îi lasă pachetul de pe spate, celeilalte o lumină care clipește;
-6. **trimite raportul** în `logs\trace_mission\<data_ora>_raport.html` (se deschide în browser) și `.json`: victimele în ordinea
+6. **trimite raportul** în `logs\trace_mission\<data_ora>_raport.html` (document A4 cu fotografii din camera robotului; se deschide în browser, iar cu
+   `Ctrl+P` se salvează ca PDF) și `.json`: victimele în ordinea
    evacuării, drumul și riscul clădirii pe zone, cu măsuri pentru salvatori;
 7. **salvatorii intră**: montează popi sub plăci și merg pe drumul trimis, întâi la victima cu prioritate roșie.
 
@@ -200,6 +201,6 @@ sol, spațiul liber, viteza reală și comanda. Aceleași coloane se scriu la fi
 | `2` | urmărire laterală, cu blocul în secțiune (fără peretele dinspre cameră și fără plăcile de deasupra) |
 | `3` | urmărire de sus, cu blocul în secțiune |
 | `V` | blocul întreg / în secțiune |
-| `L` | lanterna robotului pornită / oprită |
+| `L` | lanterna de pe casca robotului pornită / oprită |
 
 Secțiunea e doar vizuală: fizica și scanerele robotului folosesc în continuare blocul întreg.

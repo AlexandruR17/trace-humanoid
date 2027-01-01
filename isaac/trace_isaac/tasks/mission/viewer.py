@@ -9,7 +9,7 @@ Ce oferă:
   - urmărire laterală și de sus, cu blocul afișat „în secțiune” (fără peretele dinspre cameră și fără nimic
     deasupra traseului), ca o machetă tăiată;
   - mod liber: camera nu mai e mutată de script, se controlează cu mouse-ul;
-  - o lanternă pe robot (sub plăci e întuneric).
+  - lanterna de pe casca robotului (sub plăci e întuneric).
 
 Secțiunea e doar vizuală: mesh-ul de teren original (cu coliziuni, văzut de scanere) e ascuns, iar în locul lui
 se afișează două copii vizuale (întreagă / în secțiune). Fizica și senzorii nu se schimbă.
@@ -53,14 +53,13 @@ class MissionViewer:
                  pov: bool = True, thermal: bool = False, rescuers: bool = True):
         import carb  # noqa: PLC0415
         import omni.appwindow  # noqa: PLC0415
-        from pxr import Gf, Sdf, UsdGeom, UsdLux  # noqa: PLC0415
+        from pxr import Gf, UsdGeom  # noqa: PLC0415
 
         from isaaclab.sim.utils.stage import get_current_stage  # noqa: PLC0415
 
         self.env = env
         self.follow = follow
         self.mode = "spate"
-        self.lamp_on = True
         self.cut = False
         self._Gf, self._UsdGeom = Gf, UsdGeom
         stage = self.stage = get_current_stage()
@@ -116,13 +115,10 @@ class MissionViewer:
                 print(f"[TRACE] salvatorii nu s-au putut încărca ({type(e).__name__}: {e}); misiunea se oprește la raport")
                 stage.RemovePrim(ROOT)
 
-        # --- lanterna robotului
-        self.lamp = UsdLux.SphereLight.Define(stage, "/World/TraceVisual/lanterna")
-        self.lamp.CreateIntensityAttr(60000.0)
-        self.lamp.CreateRadiusAttr(0.06)
-        self.lamp.CreateColorAttr(Gf.Vec3f(1.0, 0.95, 0.85))
-        self.lamp.GetPrim().CreateAttribute("visibleInPrimaryRay", Sdf.ValueTypeNames.Bool).Set(False)
-        self.lamp_xf = UsdGeom.XformCommonAPI(self.lamp.GetPrim())
+        # --- lanterna de pe casca robotului
+        from .uniform import Headlamp  # noqa: PLC0415
+
+        self.lamp = Headlamp(stage)
 
         # --- camera de pe capul robotului, în dreapta ferestrei
         self.robot_view = None
@@ -198,8 +194,7 @@ class MissionViewer:
         elif k == "V":
             self.cut = not self.cut
         elif k == "L":
-            self.lamp_on = not self.lamp_on
-            self.lamp.GetIntensityAttr().Set(60000.0 if self.lamp_on else 0.0)
+            self.lamp.toggle()
         else:
             return True
         self._apply_cut()
@@ -210,20 +205,17 @@ class MissionViewer:
         hit = (b[:, 0] <= x) & (x <= b[:, 3]) & (b[:, 1] <= y) & (y <= b[:, 4])
         return float(b[hit, 2].min()) if hit.any() else math.inf
 
-    def update(self, pos: tuple[float, float, float], heading: float, head: tuple[float, float, float] | None = None):
-        """`head`: poziția camerei de pe cap."""
+    def update(self, pos: tuple[float, float, float], heading: float, head: tuple[float, float, float] | None = None,
+               torso=None):
+        """`head`: poziția camerei de pe cap; `torso`: (poziția, matricea de rotație) a trunchiului, pentru lanternă."""
         x, y, z = pos
         cos_h, sin_h = math.cos(heading), math.sin(heading)
         # plafonul la robot și 1 m în fața lui (camera coboară din timp, înainte să intre sub placă)
         c_rob = min(self.ceiling_at(x, y), self.ceiling_at(x + cos_h, y + sin_h))
-        # lanterna: puțin deasupra și în fața robotului, sub plafon
-        lx, ly = x + 0.5 * math.cos(heading), y + 0.5 * math.sin(heading)
-        lz = min(z + 0.45, min(c_rob, self.ceiling_at(lx, ly)) - 0.08)
-        if head is not None:  # lanternă frontală: imediat deasupra camerei, ca să nu apară în imagine
-            lx, ly, lz = head[0], head[1], min(head[2] + 0.09, self.ceiling_at(head[0], head[1]) - 0.08)
-            if self.robot_view is not None:
-                self.robot_view.update(head, heading)
-        self.lamp_xf.SetTranslate(self._Gf.Vec3d(lx, ly, lz))
+        if head is not None and self.robot_view is not None:
+            self.robot_view.update(head, heading)
+        if torso is not None:
+            self.lamp.update(*torso, heading, min(c_rob, self.ceiling_at(*torso[0][:2])))
         if not self.follow:
             return
         if self.mode == "spate":

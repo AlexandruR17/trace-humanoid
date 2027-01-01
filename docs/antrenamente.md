@@ -914,7 +914,11 @@ Apoi trimite raportul (victime, drum, risc pe zone), iar salvatorii montează po
 **Ce e simulat:** răspunsul victimei, mișcarea pieptului și măsurătorile de distanță vin din modele matematice, nu din senzori
 reali. Vocile sunt sintetizate. Salvatorii sunt doar vizuali, fără fizică. Riscul e o estimare din geometrie, nu o expertiză.
 
-**În Isaac: netestat.** De urmărit: mersul cu politica învățată și 0.5 kg pe spate, căderea pachetului, sunetul pe Windows,
+**Adăugat la 1.01.2027:** raportul e un document A4 cu fotografii din camera robotului (una pe zonă, iar la fiecare sursă caldă
+una color și una termică), jurnal și locuri pentru semnături, marcat „exercițiu – simulare”. Lanterna e pe casca robotului; capul
+ei se înclină, ca să lumineze înainte și în patru labe. Doar desenată: masa ei nu e în fizică. Verificat cu același robot simplificat.
+
+**În Isaac: netestat.** De urmărit: salvarea fotografiilor, lumina lanternei, mersul cu politica învățată și 0.5 kg pe spate, căderea pachetului, sunetul pe Windows,
 fluiditatea.
 
 ## Politicile finale folosite în proiect

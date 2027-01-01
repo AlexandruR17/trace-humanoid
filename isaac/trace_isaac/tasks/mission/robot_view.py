@@ -33,6 +33,16 @@ def camera_matrix(pos, yaw: float, pitch: float = PITCH) -> np.ndarray:
     return m
 
 
+def project(m: np.ndarray, point, aspect: float = 1.6) -> tuple[float, float] | None:
+    """Unde apare `point` în cadru: (u, v) între 0 și 1, din stânga sus; None dacă e în afara imaginii."""
+    d = m[:3, :3] @ (np.asarray(point, float) - m[3, :3])
+    if d[2] > -0.1:
+        return None
+    k = math.tan(HFOV / 2)
+    u, v = 0.5 - d[0] / d[2] / k / 2, 0.5 + d[1] / d[2] / k * aspect / 2
+    return (float(u), float(v)) if 0 < u < 1 and 0 < v < 1 else None
+
+
 class RobotView:
     def __init__(self, stage, thermal: bool = True, size: tuple[int, int] = (800, 500)):
         import asyncio  # noqa: PLC0415
@@ -49,6 +59,7 @@ class RobotView:
         cam.CreateClippingRangeAttr(Gf.Vec2f(0.03, 500.0))
         self.op = cam.AddTransformOp()
         self.pos = self.dir = None
+        self.matrix = np.eye(4)
 
         main = vp.get_active_viewport_window()
         self.window = vp.create_viewport_window(TITLE, width=size[0], height=size[1], camera_path=CAMERA)
@@ -90,8 +101,14 @@ class RobotView:
             self.pos, self.dir = pos, d
         self.pos = self.pos + 0.4 * (pos - self.pos)
         self.dir = self.dir + 0.25 * (d - self.dir)
-        m = camera_matrix(self.pos, math.atan2(self.dir[1], self.dir[0]))
+        m = self.matrix = camera_matrix(self.pos, math.atan2(self.dir[1], self.dir[0]))
         self.op.Set(self._Gf.Matrix4d(m.tolist()))
+
+    def capture(self, path: str):
+        """Salvează ce se vede în fereastra camerei; fișierul apare după câteva cadre."""
+        from omni.kit.viewport.utility import capture_viewport_to_file  # noqa: PLC0415
+
+        capture_viewport_to_file(self.window.viewport_api, path.replace("\\", "/"))
 
     def show_thermal(self, img: np.ndarray):
         if self.provider is None:

@@ -20,6 +20,9 @@ FOLDER = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)
 KIT_SIZE, KIT_MASS, KIT_POS = (0.075, 0.155, 0.115), 0.40, (-0.133, -0.030, 0.064)  # [m], [kg], față de trunchi
 LIGHT_R, LIGHT_H, LIGHT_MASS, LIGHT_POS = 0.028, 0.060, 0.10, (-0.125, 0.080, 0.045)
 
+# lanterna frontală: balama pe partea din față a căștii; capul ei se înclină în trepte, ca să lumineze înainte și în patru labe
+LAMP_HINGE, LAMP_TILTS, LAMP_FRONT = (0.099, 0.0, 0.497), tuple(range(0, 91, 15)), 0.040  # [m], [grade], [m]
+
 LOOKS = {
     "rosu": dict(color=(0.60, 0.035, 0.025), rough=0.65),
     "bleumarin": dict(color=(0.022, 0.032, 0.075), rough=0.6),
@@ -27,6 +30,8 @@ LOOKS = {
     "reflectorizant": dict(color=(0.86, 0.87, 0.80), rough=0.25, metal=0.35),
     "portocaliu": dict(color=(0.90, 0.26, 0.02), rough=0.55),
     "galben": dict(color=(1.0, 0.62, 0.02), rough=0.3),
+    "far": dict(color=(1.0, 0.95, 0.82), rough=0.2, glow=20000.0),
+    "sticla": dict(color=(0.10, 0.11, 0.12), rough=0.1),
     "spate": dict(tex={"base": "spate.png"}, rough=0.6),
     "piept": dict(tex={"base": "piept.png"}, rough=0.6),
     "pachet": dict(tex={"base": "pachet.png"}, rough=0.6),
@@ -91,6 +96,91 @@ def draw_light(stage, path: str, mats: dict):
     _put(stage, f"{path}/glob", *_cylinder(LIGHT_R * 0.85, LIGHT_H * 0.65, (0, 0, 0.175 * LIGHT_H)), mats["galben"])
 
 
+def draw_headlamp(stage, path: str, mats: dict):
+    """Banda de prindere pe cască și, pe balama, câte un cap de lanternă pentru fiecare înclinare (se vede doar unul)."""
+    from pxr import Gf, UsdGeom  # noqa: PLC0415
+
+    t = np.linspace(0, 2 * np.pi, 49)[:-1]
+    v = np.vstack([np.c_[-0.004 + a * np.cos(t), b * np.sin(t), 0 * t + z] for a, b, z in ((0.0925, 0.0845, 0.488), (0.0895, 0.0815, 0.508))])
+    n = len(t)
+    f = [tri for i in range(n) for tri in ((i, (i + 1) % n, n + (i + 1) % n), (i, n + (i + 1) % n, n + i))]
+    _put(stage, f"{path}/banda", v, np.array(f), mats["negru"])
+    x, _, z = LAMP_HINGE
+    _put(stage, f"{path}/suport", *_box((0.022, 0.044, 0.026), (x - 0.009, 0, z)), mats["negru"])
+    for tilt in LAMP_TILTS:
+        head = UsdGeom.Xform.Define(stage, f"{path}/cap_{tilt}")
+        head.AddTranslateOp().Set(Gf.Vec3d(*LAMP_HINGE))
+        head.AddRotateYOp().Set(-float(tilt))  # fața pleacă din +x (în picioare) spre +z (trunchiul culcat)
+        for name, r, h, c, look in (("corp", 0.021, 0.030, 0.021, "negru"), ("rama", 0.0235, 0.006, 0.036, "reflectorizant"),
+                                    ("sticla", 0.0195, 0.002, 0.0395, "sticla"), ("aprins", 0.019, 0.002, 0.0405, "far")):
+            p, q = _cylinder(r, h, n=28)
+            _put(stage, f"{path}/cap_{tilt}/{name}", p @ np.array([[0, 1, 0], [0, 0, 1], [1, 0, 0]], float) + (c, 0, 0), q, mats[look])
+        if tilt:
+            head.MakeInvisible()
+
+
+class Headlamp:
+    """Lanterna de pe cască: înclină capul desenat și pune lumina în dreptul sticlei, îndreptată înainte."""
+
+    BEAM, SPILL = 420000.0, 9000.0  # intensitatea conului și a luminii slabe din jur
+    PITCH = math.radians(10)  # [rad] cât de jos bate conul
+
+    def __init__(self, stage):
+        from pxr import Gf, Sdf, UsdGeom, UsdLux  # noqa: PLC0415
+
+        self._Gf, self._UG = Gf, UsdGeom
+        root = "/World/TraceVisual/lanterna"
+        self.op = UsdGeom.Xform.Define(stage, root).AddTransformOp()
+        self.lights = []
+        for name, r, power in (("con", 0.025, self.BEAM), ("imprejur", 0.05, self.SPILL)):
+            lamp = UsdLux.SphereLight.Define(stage, f"{root}/{name}")
+            lamp.CreateRadiusAttr(r)
+            lamp.CreateIntensityAttr(power)
+            lamp.CreateColorAttr(Gf.Vec3f(1.0, 0.95, 0.85))
+            lamp.GetPrim().CreateAttribute("visibleInPrimaryRay", Sdf.ValueTypeNames.Bool).Set(False)
+            self.lights.append((lamp, power))
+        cone = UsdLux.ShapingAPI.Apply(self.lights[0][0].GetPrim())  # bate spre −z, ca o cameră USD
+        cone.CreateShapingConeAngleAttr(48.0)
+        cone.CreateShapingConeSoftnessAttr(0.6)
+        self.heads, self.glow = {}, []
+        for prim in stage.Traverse():
+            path = str(prim.GetPath())
+            if "/uniforma/lanterna/cap_" in path:
+                if prim.GetName().startswith("cap_"):
+                    self.heads[int(prim.GetName()[4:])] = prim
+                elif prim.GetName() == "aprins":
+                    self.glow.append(prim)
+        self.tilt, self.on, self.low = 0, True, 1.0
+
+    def update(self, pos, rot: np.ndarray, heading: float, ceiling: float):
+        """`pos`, `rot`: poziția și rotația trunchiului (coloane = axele lui în lume)."""
+        from .robot_view import camera_matrix  # noqa: PLC0415
+
+        lean = math.degrees(math.asin(max(-1.0, min(1.0, -float(rot[2, 0])))))  # cât e aplecat trunchiul în față
+        tilt = min(LAMP_TILTS, key=lambda a: abs(a - lean) - (4.0 if a == self.tilt else 0.0))  # fără pâlpâit între trepte
+        if tilt != self.tilt and self.heads:
+            self._UG.Imageable(self.heads[self.tilt]).MakeInvisible()
+            self._UG.Imageable(self.heads[tilt]).MakeVisible()
+        self.tilt = tilt
+        a = math.radians(tilt)
+        out = np.array([math.cos(a), 0.0, math.sin(a)])
+        lens = np.asarray(pos, float) + rot @ (np.array(LAMP_HINGE) + (LAMP_FRONT + 0.03) * out)
+        lens[2] = max(0.08, min(lens[2], ceiling - 0.05))
+        low = max(0.3, min(1.0, lens[2] / 1.2))  # jos, aproape de podea, bate mai slab și mai drept, ca să nu ardă imaginea
+        self.op.Set(self._Gf.Matrix4d(camera_matrix(lens, heading, self.PITCH * low).tolist()))
+        if self.on and abs(low - self.low) > 0.04:
+            self.low = low
+            self.lights[0][0].GetIntensityAttr().Set(self.BEAM * low)
+
+    def toggle(self):
+        self.on = not self.on
+        for lamp, power in self.lights:
+            lamp.GetIntensityAttr().Set(power if self.on else 0.0)
+        self.low = 1.0
+        for prim in self.glow:
+            (self._UG.Imageable(prim).MakeVisible if self.on else self._UG.Imageable(prim).MakeInvisible)()
+
+
 def dress(stage, robot: str, preview: bool = False):
     """Îmbracă robotul de la calea `robot`."""
     from pxr import Gf, UsdGeom, UsdShade  # noqa: PLC0415
@@ -113,6 +203,9 @@ def dress(stage, robot: str, preview: bool = False):
         prim = stage.GetPrimAtPath(f"{robot}/{part}/visuals")
         if prim:
             UsdShade.MaterialBindingAPI.Apply(prim).Bind(mats["bleumarin"], UsdShade.Tokens.strongerThanDescendants)
+    if stage.GetPrimAtPath(f"{robot}/torso_link"):
+        UsdGeom.Xform.Define(stage, f"{robot}/torso_link/uniforma/lanterna")
+        draw_headlamp(stage, f"{robot}/torso_link/uniforma/lanterna", mats)
     for name, pos, draw in (("pachet", KIT_POS, draw_kit), ("lumina", LIGHT_POS, draw_light)):
         xf = UsdGeom.Xform.Define(stage, f"{robot}/torso_link/uniforma/{name}")
         xf.AddTranslateOp().Set(Gf.Vec3d(*pos))

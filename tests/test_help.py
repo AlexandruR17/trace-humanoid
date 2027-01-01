@@ -1,6 +1,7 @@
 """Ajutorul pentru victimă și raportul pentru salvatori: bătăi, respirație, prioritate, riscul clădirii, raport."""
 import os
 import sys
+from datetime import datetime
 
 import numpy as np
 import pytest
@@ -77,7 +78,10 @@ def test_report_is_one_page_with_everything():
     assert victims_in_order(found)[0]["tip"] == "victima 2"  # roșu înaintea celui galben
     exits = [{"victima": 2, "prioritate": "roșu", "drum": np.array([[0.0, 0.0], [9.0, 0.5]]), "loc": (9.5, 1.5)}]
     grid = (0.0, -2.5, 0.1, [[False] * 50] * 120, [[True] * 50] * 120)
-    html = build("01.01.2027, 10:00", assess(ZONES, None), found, [(-17.0, 0.0), (0.0, 0.0)], grid, exits, 200.0)
-    for word in ("ROȘU", "GALBEN", "gol foarte jos", "expert"):
+    shot = {"text": "văzută de robot", "x": 7.5, "y": 0.5, "t": 90.0, "semn": (0.5, 0.6), "color": "data:image/jpeg;base64,AA"}
+    photos = [{**shot, "cheie": "zona", "x": -2.0, "semn": None, "termic": None}, {**shot, "cheie": "victima 2", "termic": None}]
+    html = build(datetime(2027, 1, 1, 10, 0), assess(ZONES, None), found, [(-17.0, 0.0), (0.0, 0.0)], grid, exits, 200.0,
+                 photos, [(0.0, "start"), (65.0, "victima 1 răspunde")])
+    for word in ("ROȘU", "GALBEN", "gol foarte jos", "expert", "TRACE-20270101-1000", "SIMULARE", "Foto F2", "cadru indisponibil", "01:05"):
         assert word.lower() in html.lower()
     assert "http://" not in html.replace("http://www.w3.org", "")

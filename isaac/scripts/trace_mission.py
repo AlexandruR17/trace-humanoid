@@ -318,6 +318,12 @@ def main():
         def save_quad():
             np.savez_compressed(quad_out, log=np.array(quad_log), names=np.array(robot.joint_names))
 
+        photos = frame = None
+        if search:
+            from trace_isaac.tasks.mission.photos import Photos  # noqa: PLC0415
+
+            photos = Photos(out[:-4] + "_foto", viewer.robot_view)
+
         quad_log = []  # toate datele din patru labe, pentru reproducerea căderilor în MuJoCo
         rising = False  # ridicare pe traiectoria calculată (nu cu politica StandUp)
         quad_mode, t_tip = "politica", 0.0  # „ciclu” sau „politica” (redresare), doar în PATRU_LABE
@@ -362,6 +368,18 @@ def main():
                 t_creak = t + rng.uniform(*CREAK)
                 audio.play(f"trosnet_{rng.integers(1, 3)}", rng.uniform(0.10, 0.22), rng.uniform(-0.8, 0.8))
 
+        def journal() -> list[tuple[float, str]]:
+            """Evenimentele misiunii, pentru raport; la schimbarea modului de mers se spune și noul mod."""
+            names = {"GHEMUIT": "merge ghemuit", "PATRU_LABE": "coboară în patru labe", "RIDICARE": "se ridică", "MERS": "merge în picioare"}
+            out, last = [(0.0, "start")], "MERS"
+            for when, mode, msg in events[1:]:
+                if mode != last and mode in names:
+                    msg = f"{names[mode]} ({msg})"
+                if mode != "GASIT":
+                    out.append((when, msg))
+                last = mode
+            return out
+
         def make_report():
             """Raportul pentru salvatori: starea victimelor, drumul și riscul pe zone. JSON și pagină HTML."""
             found = brain.report()
@@ -384,9 +402,16 @@ def main():
                     {"victima": e["victima"], "prioritate": e["prioritate"], "drum": np.round(e["drum"], 2).tolist()} for e in exits]},
                     f, ensure_ascii=False, indent=1, default=float)
             with open(base + ".html", "w", encoding="utf-8") as f:
-                f.write(build_report(datetime.now().strftime("%d.%m.%Y, %H:%M"), risk, found, route, brain.grid(), exits, t))
+                f.write(build_report(datetime.now(), risk, found, route, brain.grid(), exits, t, photos.collect(),
+                                     journal()))
             print(f"[TRACE] raport salvat în {base}.html (se deschide în browser)")
             return exits
+
+        def torso():
+            """Poziția și rotația trunchiului, pentru lanterna de pe cască."""
+            q = robot.data.body_quat_w.torch[0, torso_id]
+            return (robot.data.body_pos_w.torch[0, torso_id].cpu().numpy(),
+                    np.asarray(math_utils.matrix_from_quat(q).cpu().numpy()).reshape(3, 3))
 
         def switch(new: str, why: str):
             nonlocal rising, state, t_state, t_open, t_stand, t_fall, t_bad, t_stop, t_stuck, t_low
@@ -440,7 +465,7 @@ def main():
                 )
                 head = (head[0].item() + 0.1 * math.cos(heading), head[1].item() + 0.1 * math.sin(heading),
                         max(head[2].item(), 0.2))
-                viewer.update((pos[0].item(), pos[1].item(), pos[2].item()), heading, head)
+                viewer.update((pos[0].item(), pos[1].item(), pos[2].item()), heading, head, torso())
                 pose = (pos[0].item(), pos[1].item(), heading)
                 if sensors is not None and t - t_sense >= SENSE_DT - 1e-6:
                     t_sense = t
@@ -453,6 +478,10 @@ def main():
                     t_survey = t
                     survey.add(head, sensors.overhead(head))
                     route.append(pose[:2])
+                if photos is not None and t_report is None:
+                    photos.route(pose[0], pose[1], t)
+                    if brain is not None:
+                        photos.sources(brain.tracks, frame, pose[0], pose[1], t)
                 # pieptul (axa x a trunchiului) spre sol: ~1 în patru labe, ~0 în picioare sau șezând, <0 pe spate
                 chest = -math_utils.quat_apply(
                     robot.data.body_quat_w.torch[0, torso_id], torch.tensor([1.0, 0.0, 0.0], device=dev)
