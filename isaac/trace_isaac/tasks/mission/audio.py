@@ -23,7 +23,10 @@ VOICE_GAP = 0.25  # [s] pauza dintre două replici
 
 
 def load(name: str) -> np.ndarray:
-    with wave.open(os.path.join(FOLDER, name + ".wav"), "rb") as w:
+    path = os.path.join(FOLDER, "naturale", name + ".wav")  # vocile generate pe acest PC cu `scripts/voci_naturale.py`
+    if not os.path.isfile(path):
+        path = os.path.join(FOLDER, name + ".wav")
+    with wave.open(path, "rb") as w:
         return np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768.0
 
 

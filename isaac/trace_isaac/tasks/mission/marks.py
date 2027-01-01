@@ -11,7 +11,7 @@ import numpy as np
 
 from .search import AIR, FAR, HFOV
 
-YELLOW, GREEN, DARK = 0xFF00D6FF, 0xFF5FD04A, 0xFF1D1814  # AABBGGRR
+YELLOW, GREEN, DARK, ORANGE = 0xFF00D6FF, 0xFF5FD04A, 0xFF1D1814, 0xFF2E86FF  # AABBGGRR
 NEAR = 1.1  # [m] cât de departe de centrul urmei mai ține un punct cald de ea
 VOXEL = 0.08  # [m]
 MIN_PIXELS = 4
@@ -97,7 +97,7 @@ class MarkLayer:
                 continue
             self.drawn = True
             sc, at = self.sc, lambda u, v: unproject(m, u, v, r[4], aspect)  # noqa: B023
-            ink = GREEN if text.endswith("PRELUATA") else YELLOW
+            ink = GREEN if text.endswith("PRELUATA") else ORANGE if text.startswith("OBSTACOL") else YELLOW
             with self.view.scene:
                 for color, thick in ((DARK, 6), (ink, 3)):
                     for a, b, c in corners(r):

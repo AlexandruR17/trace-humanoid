@@ -130,12 +130,12 @@ class RobotView:
         rgba = np.ascontiguousarray(np.repeat(np.repeat(self._lut[img], 5, 0), 5, 1))
         self.provider.set_bytes_data(rgba.flatten().data, [rgba.shape[1], rgba.shape[0]])
 
-    def mark(self, tracks: list[dict], frame: dict):
-        """Chenar în jurul surselor calde pe care robotul le vede acum."""
+    def mark(self, tracks: list[dict], frame: dict, more=()):
+        """Chenar în jurul surselor calde și al obstacolelor de pe jos (`more`) pe care robotul le vede acum."""
         if self.layer is None:
             return
         try:
-            self.layer.draw(self.matrix, self.marks.update(tracks, frame), self.aspect)
+            self.layer.draw(self.matrix, [*more, *self.marks.update(tracks, frame)], self.aspect)
         except Exception as e:  # noqa: BLE001  (desenul nu trebuie să oprească misiunea)
             self.layer = None
             print(f"[TRACE] chenarul victimei s-a oprit ({type(e).__name__}: {e})")

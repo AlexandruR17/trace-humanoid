@@ -189,6 +189,7 @@ class SensorHead:
 RES = 0.1  # [m] celula hărții
 FREE, OCC = 1, 2
 HARD, SOFT = 0.34, 0.65  # [m] distanța minimă și cea preferată față de obstacole
+LOW_KEEP = 0.38  # [m] distanța dorită față de cărămizi
 CONFIRM = 2.3  # [m] de aproape se decide ce e o sursă caldă
 HUMAN = (28.0, 38.0)  # [°C] temperatura maximă a unui om, corectată cu praful
 LISTEN_TIME, CONFIRM_TIME = 1.5, 1.0  # [s] pe loc
@@ -206,6 +207,7 @@ class SearchBrain:
                  sensors=None, body=None, asked: bool = False):
         self.sensors, self.body = sensors, body  # fără ele doar caută, nu se oprește să ajute
         self.care = None
+        self.ground = None  # harta obstacolelor joase (`debris.Ground`): le ocolește, dar nu îi închid drumul
         self.asked = asked  # a strigat deja, cât se ridica
         self.stability: list[dict] = []  # cât s-a mișcat tavanul cât timp robotul a stat pe loc
         self.x0, self.y0 = x_range[0], y_range[0]
@@ -281,6 +283,11 @@ class SearchBrain:
         near = np.hypot(ii - i, jj - j) * RES < 0.4
         ok = (d > HARD) | (near & ~occ)
         cost = 1 + 4 * np.clip((SOFT - d) / (SOFT - HARD), 0, 1.5) + 1.0 * (self.hits == 0)
+        if self.ground is not None:
+            low = self.ground.coarse(self.x0, self.y0, self.shape, RES)
+            if low.any():
+                dl = distance_transform_edt(~np.pad(low, 1))[1:-1, 1:-1] * RES
+                cost = cost + 12 * (dl < LOW_KEEP) + 2 * np.clip((LOW_KEEP + 0.2 - dl) / 0.2, 0, 1)
         idx = np.arange(occ.size).reshape(self.shape)
         rows, cols, vals = [], [], []
         for a, b in ((1, 0), (0, 1), (1, 1), (1, -1)):

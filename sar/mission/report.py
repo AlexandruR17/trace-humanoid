@@ -37,7 +37,7 @@ footer{margin-top:26px;border-top:1px solid #9aa4b0;padding-top:8px}
 @media(max-width:640px){.page{padding:22px 16px;margin:0}.grid,.sign{grid-template-columns:1fr}.top{flex-wrap:wrap}.id th{width:120px}}
 .log td,.log th{padding:3px 9px}
 @page{size:A4;margin:15mm 14mm}
-@media print{body{background:#fff;font-size:11.5px}.page{margin:0;padding:0;max-width:none;box-shadow:none}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}.scroll{overflow:visible}svg.wide{min-width:0}}
+@media print{.keep{break-inside:avoid}.log td,.log th{padding:1.5px 8px}.sign{margin-top:12px}.sign i{height:34px}footer{margin-top:12px}body{background:#fff;font-size:11.5px}.page{margin:0;padding:0;max-width:none;box-shadow:none}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}.scroll{overflow:visible}svg.wide{min-width:0}}
 """
 
 
@@ -182,6 +182,18 @@ def _shock(replica) -> str:
     return f'<tr><th>Replică seismică</th><td>la {_clock(replica["t"])} de la start; {text}</td></tr>'
 
 
+def _ground(found) -> str:
+    """Obstacolele de pe jos, recunoscute de robot cu camera de adâncime."""
+    if not found:
+        return ""
+    count = {}
+    for f in found:
+        count[f["fel"]] = count.get(f["fel"], 0) + 1
+    names = {"cărămidă": "bucăți cât o cărămidă", "bucată de beton": "bucăți de beton", "moloz": "bucăți de moloz"}
+    text = ", ".join(f"{n} {names.get(k, k) if n > 1 else k}" for k, n in sorted(count.items()))
+    return f"<tr><th>Obstacole pe jos</th><td>{_e(text)}; marcați locurile de călcare</td></tr>"
+
+
 def _drone(drona) -> str:
     if not drona:
         return ""
@@ -255,7 +267,7 @@ def build(when, risk: dict, found: list[dict], path: list, grid, exits: list[dic
     sections = [
         ("Rezumat", f"""<table class="id"><tr><th>Risc la intrare</th><td>{_tag(risk["risc_general"].upper(), COLORS[risk["risc_general"]])}</td></tr>
 <tr><th>Victime găsite</th><td>{len(victims)}</td></tr><tr><th>Ordinea evacuării</th><td>{_e(order)}</td></tr>
-<tr><th>Stabilitate</th><td>{_e(risk["stabilitate"]["text"])}</td></tr>{_shock(risk.get("replica"))}{_drone(risk.get("drona"))}</table>"""),
+<tr><th>Stabilitate</th><td>{_e(risk["stabilitate"]["text"])}</td></tr>{_shock(risk.get("replica"))}{_drone(risk.get("drona"))}{_ground(risk.get("obstacole"))}</table>"""),
         ("Victime", cards + rest + '<p class="muted">Prioritatea urmează regulile START. Robotul nu declară niciodată decesul.</p>'),
         ("Măsuri înainte de intrare", "<ul>" + "".join(
             f"<li><b>{'Zona' if len(k) == 1 else 'Zonele'} {', '.join(map(str, sorted(k)))}:</b> {_e(m)}</li>" for m, k in measures.items())

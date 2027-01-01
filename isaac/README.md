@@ -140,6 +140,10 @@ Exemple: „oprește-te”, „continuă”, „câte victime ai găsit?”, „
 
 Opțiuni: `--fara_web`, `--fara_drona`, `--fara_replica`.
 
+**Obstacole pe jos.** Pe traseu sunt cărămizi și bucăți de beton libere: au masă și frecare și se mișcă dacă sunt lovite. Robotul
+le vede cu camera de adâncime, le măsoară și le ocolește (chenar portocaliu în „Camera robotului”). La final, consola spune câte a
+mutat. Pentru comparație, `--fara_obstacole` oprește ocolirea.
+
 După raport, salvatorii intră, le pun victimelor mască de oxigen și folie termică, iar misiunea se încheie.
 
 Robotul merge implicit în ritm rapid (~3 min cu tot cu salvatorii); `--ritm sigur` readuce vitezele dinainte.
@@ -157,8 +161,8 @@ Robotul știe doar unde e intrarea. Ajuns în camere, face singur restul:
 4. **decide** de la cel mult ~2.3 m: 28–38 °C = om, altfel sursă falsă. Dacă bătăile vin din direcția lui, „răspunde”;
 5. **ajută victima**: o întreabă dacă aude, numără bătăile, îi măsoară respirația și îi dă o prioritate (galben sau roșu);
    celei conștiente îi lasă pachetul de pe spate, celeilalte o lumină care clipește;
-6. **trimite raportul** în `logs\trace_mission\<data_ora>_raport.html` (document A4 cu fotografii din camera robotului; se deschide în browser, iar cu
-   `Ctrl+P` se salvează ca PDF) și `.json`: victimele în ordinea
+6. **trimite raportul** în PDF, în `D:\rapoartetrace` (alt dosar: `--rapoarte CALE`; dacă discul lipsește, în `logs\trace_mission`).
+   Îl tipărește Edge, în fundal. Pagina HTML și datele `.json` rămân în `logs\trace_mission`: victimele în ordinea
    evacuării, drumul și riscul clădirii pe zone, cu măsuri pentru salvatori;
 7. **salvatorii intră**: montează popi sub plăci și merg pe drumul trimis, întâi la victima cu prioritate roșie.
 
@@ -170,6 +174,14 @@ Sub imaginea termică, fereastra „Pericole pentru om” are trei bare: gaz met
 Robotul poartă o vestă și o cască în culorile IGSU (costum de proiect, fără emblema oficială). Vocea și sunetele se redau pe
 Windows, doar în timp real; sursele lor sunt în `trace_isaac\assets\sunete\SURSE.md`. Opțiuni: `--fara_sunet`,
 `--fara_salvatori`. Salvatorii apar doar cu decorul realist.
+
+**Voci mai naturale.** Scriptul de mai jos generează toate replicile cu vocile neurale Emil (robotul, salvatorul) și Alina (victima).
+Se rulează o singură dată, cu internet; trimite la Microsoft doar textele replicilor. Cu `--robot alina`, robotul are voce de femeie.
+Ca să revii la vocile vechi, șterge `isaac\trace_isaac\assets\sunete\naturale`.
+
+```bash
+uv run --no-project --with edge-tts --with soundfile --with numpy python C:\dev\trace-humanoid\isaac\scripts\voci_naturale.py
+```
 
 Răspunsul victimei, respirația și distanțele sunt simulate; evaluarea riscului e orientativă și nu înlocuiește un expert.
 

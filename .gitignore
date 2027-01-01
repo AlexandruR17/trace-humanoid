@@ -6,3 +6,4 @@ outputs/
 *.zip
 *.egg-info/
 build/
+isaac/trace_isaac/assets/sunete/naturale/

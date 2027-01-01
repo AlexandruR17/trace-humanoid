@@ -23,3 +23,5 @@
 | `zavor` | [Mouse](https://www.freesound.org/people/CGEffex/sounds/97793/) | CGEffex | CC BY |
 
 `bip`, `folie` (foșnetul foliei termice), `drona` și `replica` (vuietul replicii seismice) sunt generate.
+
+Textele tuturor replicilor sunt în `replici.json`. Vocile generate cu `scripts/voci_naturale.py` rămân doar pe PC-ul pe care a fost rulat.

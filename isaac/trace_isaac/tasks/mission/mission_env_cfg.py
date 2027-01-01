@@ -29,6 +29,7 @@ from ..crawl.crawl_env_cfg import TraceG1CrawlEnvCfg
 from ..multimode.multimode_env_cfg import TraceG1MultiModeEnvCfg, TraceSceneCfg
 from ..standup.standup_env_cfg import TraceG1StandUpEnvCfg
 from . import mdp as ms_mdp
+from .debris import LAYOUT, brick_cfg
 from .building import CollapsedBuildingTerrainCfg
 from .city import BucharestDistrictCfg
 from .site import CollapsedBlockSiteCfg
@@ -183,6 +184,12 @@ class TraceG1MissionEnvCfg(TraceG1MultiModeEnvCfg):
                 setattr(self.events, f"place_{name}", EventTerm(
                     func=ms_mdp.place_relative_to_origin, mode="reset",
                     params={"offset": (-3.0, 9.0 + i, 0.08), "asset_cfg": SceneEntityCfg(name)}))
+            # cărămizi și bucăți de beton libere pe traseu (`debris.py`): robotul trebuie să le vadă și să le ocolească
+            for i, (size, x, y, yaw) in enumerate(LAYOUT):
+                setattr(self.scene, f"brick_{i}", brick_cfg(f"Brick_{i}", size))
+                setattr(self.events, f"place_brick_{i}", EventTerm(
+                    func=ms_mdp.place_relative_to_origin, mode="reset",
+                    params={"offset": (x - SITE.start_x, y, size[2] / 2 + 0.005), "asset_cfg": SceneEntityCfg(f"brick_{i}"), "yaw": yaw}))
             self.events.kit_mass = EventTerm(
                 func=mdp.randomize_rigid_body_mass, mode="startup",
                 params={"asset_cfg": SceneEntityCfg("robot", body_names="torso_link"), "operation": "add",

@@ -1051,3 +1051,36 @@ iar o eroare într-un efect, în harta web sau la dronă oprește doar acel lucr
 Robotul coboară în patru labe chiar în zona fisurii, deci tot petrece câteva secunde sub locul slab.
 
 **În Isaac: netestat.** De urmărit: `R` în curte și drona peste acoperiș după secunda 14.
+
+### M19. Obstacole reale pe jos, raport PDF, voci naturale
+
+**Obstacole.** 13 corpuri rigide libere pe traseu: 10 cărămizi (25 × 12 × 6.5 cm, 3.5 kg) și 3 bucăți de beton (30 × 22 × 14 cm, 15 kg).
+Înainte, harta robotului ignora tot ce era sub 13 cm, iar prin curte și pe sub plăci mergea drept pe axă.
+
+| Pas | Cum |
+|---|---|
+| Vede | camera de adâncime, 2 cadre/s, zgomot 0.0038·r² (ca RealSense D435), obstacole între 3.5 și 60 cm, până la 3.5 m |
+| Recunoaște | grupează celulele de 5 cm și decide din mărimea măsurată: cărămidă, bucată de beton sau moloz. Nu e rețea neuronală |
+| Ocolește | programare dinamică pe următorii 3 m; 0.38 m de la mijlocul robotului în picioare, 0.45 m în patru labe |
+| În camere | cărămizile scumpesc drumul pe harta de căutare, dar nu îl închid |
+
+0.45 m vine din MuJoCo: în patru labe tălpile ies până la 0.30–0.32 m în lateral.
+
+Verificare în afara Isaac, cu senzor simulat și mers simplificat (un punct care urmărește comanda, cu abateri):
+
+| | Fără ocolire | Cu ocolire |
+|---|---:|---:|
+| Cărămizi peste care trece mijlocul robotului, misiune completă | 4 din 13 | 0 din 13 |
+| Cea mai mică distanță talpă–cărămidă | 0 cm | 22 cm |
+| Treceri la sub 20 cm de mijlocul robotului, 10 încercări noi × 8 obstacole | – | 0 din 80 |
+| Durata misiunii | ~172 s (M17) | ~182 s |
+
+Două greșeli găsite pe drum: tavanul plăcii joase ajungea pe hartă ca obstacol (trecea la 0 cm de cărămidă sub placă), iar în
+curte drumul avea voie să se abată doar 1 m.
+
+**Raport.** PDF A4 în `D:\rapoartetrace`, tipărit cu Edge pe alt fir; refăcut la final, cu comparația om–robot.
+
+**Voci.** `voci_naturale.py` generează cele 42 de replici cu voci neurale. Verificat aici doar cu un serviciu fals (fără acces la
+Microsoft din mediul de lucru): conversia, filtrul și numele fișierelor.
+
+**În Isaac: netestat.** De urmărit: dacă politica de mers ține virajele mai dese, cărămizile mutate (rândul din consolă) și PDF-ul.

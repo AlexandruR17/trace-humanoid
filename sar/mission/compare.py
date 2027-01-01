@@ -54,5 +54,5 @@ def section(s: dict) -> str:
     """Secțiunea pentru raportul HTML."""
     rows = "".join(f'<tr><td>{html.escape(r["nume"])}</td><td>{number(r["fara"])} {r["unitate"]}</td>'
                    f'<td><b>{number(r["cu"])} {r["unitate"]}</b></td></tr>' for r in s["randuri"])
-    return (f'<section><h2>Câștigul pentru salvatori</h2><table><tr><th>Expunerea oamenilor</th><th>Fără robot</th><th>Cu TRACE</th></tr>{rows}'
+    return (f'<section class="keep"><h2>Câștigul pentru salvatori</h2><table><tr><th>Expunerea oamenilor</th><th>Fără robot</th><th>Cu TRACE</th></tr>{rows}'
             f'</table><p class="muted">{html.escape(s["nota"])}</p></section>')

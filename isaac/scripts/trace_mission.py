@@ -65,6 +65,8 @@ parser.add_argument("--ritm", choices=("rapid", "sigur"), default="rapid", help=
 parser.add_argument("--fara_web", action="store_true", help="fără harta live și comenzile vocale din browser")
 parser.add_argument("--fara_drona", action="store_true", help="fără drona de la început")
 parser.add_argument("--fara_replica", action="store_true", help="fără replica seismică automată din a doua cameră (tasta R o pornește oricum)")
+parser.add_argument("--fara_obstacole", action="store_true", help="robotul nu mai ocolește cărămizile de pe jos (comparație)")
+parser.add_argument("--rapoarte", default=r"D:\rapoartetrace", help="dosarul în care se salvează raportul PDF")
 add_launcher_args(parser)
 args_cli, hydra_overrides = parser.parse_known_args()
 
@@ -85,6 +87,7 @@ from isaaclab_tasks.utils import parse_env_cfg  # noqa: E402
 
 from sar.mission import commands  # noqa: E402
 from sar.mission.compare import Exposure, section as compare_section, summary  # noqa: E402
+from sar.mission.pdf import PdfReport  # noqa: E402
 from sar.mission.report import build as build_report  # noqa: E402
 from sar.perception.hazards import HAZARDS, ROOMS, Detector, HazardField  # noqa: E402
 from sar.mission.risk import RouteSurvey, assess  # noqa: E402
@@ -306,7 +309,7 @@ def main():
         origin = env.scene.env_origins[0]
         goal = origin + torch.tensor(env_cfg.victim_offset, device=dev)
         corridor_y = origin[1].item()
-        sensors = brain = survey = drops = body = detector = None
+        sensors = brain = survey = drops = body = detector = ground = bricks = None
         audio = Audio(enabled=not args_cli.fara_sunet and not args_cli.no_real_time)
         height_cmd = env.command_manager.get_term("base_height")
         h_nominal = height_cmd.cfg.nominal_height
@@ -324,6 +327,13 @@ def main():
             except Exception as e:  # noqa: BLE001  (fără pachet misiunea continuă)
                 print(f"[TRACE] pachetul de ajutor nu e disponibil ({type(e).__name__}: {e})")
             body = Body(audio, sensors, drops, torso_id)
+            from trace_isaac.tasks.mission import debris  # noqa: PLC0415
+
+            try:
+                bricks = debris.Bricks(env.scene, sensors)
+            except Exception as e:  # noqa: BLE001
+                print(f"[TRACE] cărămizile libere nu sunt disponibile ({type(e).__name__}: {e})")
+            ground = debris.Ground()
             # singurul lucru știut dinainte: intrarea. Până la căutare merge pe axa ei, cu ținta în prima cameră
             goal = torch.tensor([SEARCH_X + 1.3, corridor_y, 0.0], device=dev)
         dt = env.step_dt
@@ -366,6 +376,7 @@ def main():
         cur_policy, a_hold, a_last, t_blend = "multimode", None, None, BLEND_TIME
         out_dir = os.path.abspath(os.path.join("logs", "trace_mission"))
         os.makedirs(out_dir, exist_ok=True)
+        pdf = PdfReport(args_cli.rapoarte, out_dir, datetime.now())
         out = os.path.join(out_dir, datetime.now().strftime("%Y-%m-%d_%H-%M-%S") + ".csv")
         quad_out = out[:-4] + "_patru_labe.npz"
 
@@ -420,13 +431,17 @@ def main():
             if brain is not None:
                 a = brain.aim((pos[0].item(), pos[1].item()))
                 return float(a[0]), float(a[1])
+            if ground is not None and not args_cli.fara_obstacole:
+                a = ground.aim(pos[0].item(), debris.LOOK)
+                if a is not None:
+                    return a
             x = min(pos[0].item() + 2.0, goal[0].item())
             return x, corridor_y if x < goal[0].item() else goal[1].item()
 
         t_sense, t_turn, yaw_turn = -9.0, 0.0, 0.0
         t_survey, t_report, t_creak, route, t_hazard = -9.0, None, 30.0, [], -9.0
         radio, arrived, rescued = False, False, False
-        foot_low = [True, True]
+        foot_low, t_ground = [True, True], -99.0
         rng = np.random.default_rng()
 
         def ambient():
@@ -448,7 +463,7 @@ def main():
             for when, mode, msg in events[1:]:
                 if mode != last and mode in names:
                     msg = f"{names[mode]} ({msg})"
-                if mode != "GASIT":
+                if mode != "GASIT" and " pe jos la " not in msg:  # obstacolele au rândul lor în rezumat
                     out.append((when, msg))
                 last = mode
             return out
@@ -458,6 +473,7 @@ def main():
             found = brain.report()
             risk = assess(survey.zones(brain.doorways()), brain.stability, detector, shock_info, drone_info)
             exits = brain.rescue_paths(brain.entry, pose)
+            risk["obstacole"] = [{k: v for k, v in f.items() if k != "celule"} for f in ground.found]
             print("[TRACE] raport pentru salvatori (x, y în metri, față de centrul blocului):")
             for r in found:
                 more = ""
@@ -477,7 +493,7 @@ def main():
             with open(base + ".html", "w", encoding="utf-8") as f:
                 f.write(build_report(datetime.now(), risk, found, route, brain.grid(), exits, t, photos.collect(),
                                      journal()))
-            print(f"[TRACE] raport salvat în {base}.html (se deschide în browser)")
+            pdf.make(base + ".html")
             return exits, base + ".html"
 
         def torso():
@@ -610,6 +626,23 @@ def main():
                 print(f"[TRACE] oprit: {name} ({type(e).__name__}: {e}); misiunea continuă")
                 return None
 
+        def look_down():
+            """Obstacolele de pe jos: le recunoaște, le anunță pe cele din drum și alege pe unde trece."""
+            nonlocal t_ground
+            for item in ground.see(frame, 15.0):
+                axis = corridor_y if brain is None else pose[1]
+                if item["fel"] == "moloz" or state not in ("MERS", "GHEMUIT", "PATRU_LABE") or abs(item["y"] - axis) > 0.55:
+                    continue
+                a, b = sorted(item["marime"], reverse=True)
+                tell(f"{item['fel']} pe jos la {math.hypot(item['x'] - pose[0], item['y'] - pose[1]):.1f} m "
+                     f"({a * 100:.0f} × {b * 100:.0f} cm, înaltă de {item['inaltime'] * 100:.0f} cm)"
+                     + ("" if args_cli.fara_obstacole else ": ocolesc"))
+                if t - t_ground > 25.0 and not args_cli.fara_obstacole:
+                    t_ground = t
+                    audio.say("r_obstacol")
+            if brain is None:
+                ground.plan(pose[0], pose[1], corridor_y, debris.CRAWL if state == "PATRU_LABE" or clear < CRAWL_BELOW else debris.WALK)
+
         def publish():
             """Starea pentru pagina web."""
             tracks = brain.tracks if brain is not None else []
@@ -682,6 +715,8 @@ def main():
                 pose = (pos[0].item(), pos[1].item(), heading)
                 if sensors is not None and t - t_sense >= SENSE_DT - 1e-6:
                     t_sense = t
+                    if bricks is not None:
+                        guard("cărămizile", bricks.sync)
                     frame = sensors.look(head, heading)
                     if web is not None:
                         guard("harta", web.add, frame["points"][frame["range"] < survey.far - 0.1])
@@ -689,8 +724,10 @@ def main():
                         viewer.robot_view.show_thermal(frame["img"])
                     if brain is not None and state == "MERS" and not brain.done:
                         brain.see(frame, pose, t)
-                    if viewer.robot_view is not None and brain is not None:
-                        viewer.robot_view.mark(brain.tracks, frame)
+                    guard("obstacolele", look_down)
+                    if viewer.robot_view is not None:
+                        viewer.robot_view.mark(brain.tracks if brain is not None else [], frame,
+                                               ground.visible(pose, heading) if ground is not None else ())
                 if detector is not None and t - t_hazard >= HAZARD_DT - 1e-6:
                     t_hazard = t
                     for q, level, v in detector.step(pose[0], pose[1], HAZARD_DT):
@@ -720,6 +757,8 @@ def main():
                 # cât e talpa stângă în fața celei drepte, pe direcția de mers [m]
                 fp = robot.data.body_pos_w.torch[0]
                 fd = fp[feet_id[0]] - fp[feet_id[1]]
+                if bricks is not None and bricks.first is not None and state in ("MERS", "GHEMUIT", "PATRU_LABE"):
+                    bricks.feet(fp[feet_id].cpu().numpy())
                 split = fd[0].item() * math.cos(heading) + fd[1].item() * math.sin(heading)
                 if t - t_print >= 1.0:  # un rând pe secundă în consolă, pentru diagnostic
                     t_print = t
@@ -776,6 +815,7 @@ def main():
                     brain = SearchBrain((0.2, SITE_CFG.room2_x[1] + 0.1),
                                         (-SITE_CFG.room_half_width - 0.1, SITE_CFG.room_half_width + 0.1), tell,
                                         sensors, body, asked)
+                    brain.ground = None if args_cli.fara_obstacole else ground
                     tell("am ajuns în camere; ascult")
                 if search and brain is not None and brain.done and state == "MERS":
                     switch("GASIT", f"{sum(r['tip'].startswith('victima') for r in brain.report())} victime găsite")
@@ -918,6 +958,7 @@ def main():
                                 page = f.read()
                             with open(report_path, "w", encoding="utf-8") as f:
                                 f.write(page.replace('<div class="sign">', compare_section(result) + '<div class="sign">', 1))
+                            pdf.make(report_path)
                             from trace_isaac.tasks.mission.result_panel import ResultPanel  # noqa: PLC0415
 
                             viewer.result = ResultPanel(result)
@@ -929,7 +970,7 @@ def main():
                 err = wrap(math.atan2(ty - pos[1].item(), tx - pos[0].item()) - heading)
                 if state in ("MERS", "GHEMUIT"):
                     vx = (V_WALK if state == "MERS" else V_CROUCH) * max(0.0, math.cos(err))
-                    wz = max(-0.8, min(0.8, 1.5 * err))
+                    wz = max(-0.8, min(0.8, (1.5 if ground is None else debris.GAIN) * err))
                     halt = (shaking and not under_weak) or t - t_tilt < TILT_TIME or (paused and not under_weak and (brain is None or brain.phase != "AJUTOR"))
                     if halt:
                         vx, wz = 0.0, 0.0
@@ -1073,10 +1114,14 @@ def main():
         print("\n[TRACE] rezumat misiune:")
         for te, st, why in events:
             print(f"   t={te:6.2f} s  {st:9s} {why}")
+        if bricks is not None and bricks.first is not None:
+            print(f"[TRACE] obstacole pe jos: {len(ground.found)} recunoscute; cărămizi mutate de robot: {bricks.moved()} din "
+                  f"{len(bricks.assets)}; cea mai mică distanță talpă–cărămidă: {bricks.near * 100:.0f} cm")
         if paces:
             print(f"[TRACE] 1 s de misiune a durat în medie {sum(paces) / len(paces):.2f} s reale")
         print(f"[TRACE] traseu salvat în {out}")
         print(f"[TRACE] zonele scenei (x față de start): {env_cfg.zones}")
+        pdf.close()
         audio.close()
         if web is not None:
             web.close()

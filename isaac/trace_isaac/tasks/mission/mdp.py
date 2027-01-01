@@ -55,6 +55,7 @@ def place_relative_to_origin(
     env_ids: torch.Tensor | slice,
     offset: tuple[float, float, float],
     asset_cfg: SceneEntityCfg,
+    yaw: float = 0.0,
 ):
     """Pune un obiect rigid la `offset` față de originea mediului (originea = punctul de start din scenă)."""
     asset = env.scene[asset_cfg.name]
@@ -64,4 +65,9 @@ def place_relative_to_origin(
         return
     pose = asset.data.default_root_pose.torch[env_ids].clone()
     pose[:, :3] = env.scene.env_origins[env_ids] + torch.tensor(offset, device=asset.device)
+    if yaw:
+        import isaaclab.utils.math as math_utils  # noqa: PLC0415
+
+        a = torch.full((len(env_ids),), yaw, device=asset.device)
+        pose[:, 3:7] = math_utils.quat_from_euler_xyz(torch.zeros_like(a), torch.zeros_like(a), a)
     asset.write_root_pose_to_sim_index(root_pose=pose, env_ids=env_ids)
