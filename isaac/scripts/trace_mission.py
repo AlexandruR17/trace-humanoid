@@ -370,7 +370,7 @@ def main():
 
         def journal() -> list[tuple[float, str]]:
             """Evenimentele misiunii, pentru raport; la schimbarea modului de mers se spune și noul mod."""
-            names = {"GHEMUIT": "merge ghemuit", "PATRU_LABE": "coboară în patru labe", "RIDICARE": "se ridică", "MERS": "merge în picioare"}
+            names = {"GHEMUIT": "merge ghemuit", "PATRU_LABE": "coboară în patru labe", "RIDICARE": "se ridică", "MERS": "pornește la mers"}
             out, last = [(0.0, "start")], "MERS"
             for when, mode, msg in events[1:]:
                 if mode != last and mode in names:
