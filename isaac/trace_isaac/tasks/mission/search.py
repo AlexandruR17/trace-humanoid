@@ -90,14 +90,25 @@ class SensorHead:
         down = d[:, 2] < -1e-6
         t[down] = np.minimum(far, -o[2] / d[down, 2])
         idx = np.full(len(d), -1)
-        near = np.flatnonzero(np.linalg.norm(self.c - o, axis=1) < far + self.radius)
-        for i in near:
-            po, pd = self.r[i] @ (o - self.c[i]), d @ self.r[i].T
+        v = self.c - o
+        away = np.linalg.norm(v, axis=1)
+        near = np.flatnonzero(away < far + self.radius)
+        # fiecare obiect se verifică doar cu razele care trec pe lângă el: cele din conul sferei care îl cuprinde
+        u = v[near] / np.maximum(away[near], 1e-9)[:, None]
+        edge = np.sqrt(np.maximum(1.0 - (self.radius[near] / np.maximum(away[near], 1e-9)) ** 2, 0.0)) - 1e-6
+        edge[away[near] <= self.radius[near]] = -2.0  # senzorul e în sferă: toate razele
+        aim = (d @ u.T >= edge).T
+        for i, mask in zip(near, aim):
+            k = np.flatnonzero(mask)
+            if not len(k):
+                continue
+            po, pd = self.r[i] @ (o - self.c[i]), d[k] @ self.r[i].T
             with np.errstate(divide="ignore", invalid="ignore"):
-                a, b = (-self.half[i] - po) / pd, (self.half[i] - po) / pd
+                q = 1.0 / pd
+                a, b = (-self.half[i] - po) * q, (self.half[i] - po) * q
             t0, t1 = np.minimum(a, b).max(1), np.maximum(a, b).min(1)
-            hit = (t0 <= t1) & (t0 > 0.02) & (t0 < t)
-            t[hit], idx[hit] = t0[hit], i
+            hit = (t0 <= t1) & (t0 > 0.02) & (t0 < t[k])
+            t[k[hit]], idx[k[hit]] = t0[hit], i
         return t, idx
 
     def look(self, pos, yaw: float) -> dict:
@@ -107,10 +118,8 @@ class SensorHead:
         d = self.rays @ np.array([[c, s, 0], [-s, c, 0], [0, 0, 1]])
         t, idx = self._cast(o, d, FAR)
         shape = (self.h, self.w)
-        ids = idx.reshape(shape)
-        names = {-1: "podea"} | {int(i): f"o{i}" for i in np.unique(idx) if i >= 0}
-        self.thermal.cfg.class_temps = {"podea": (AIR, 0.0)} | {f"o{i}": (self.temp[i], 0.0) for i in names if i >= 0}
-        temps, img = self.thermal.render(ids, t.reshape(shape), names)
+        surface = np.append(self.temp, AIR)[idx].reshape(shape)  # indicele −1 (podeaua) cade pe ultima valoare
+        temps, img = self.thermal.render_field(surface, t.reshape(shape))
         return {"points": (o + d * t[:, None]).reshape(*shape, 3), "range": t.reshape(shape), "temps": temps, "img": img,
                 "origin": o}
 
@@ -163,19 +172,23 @@ class SensorHead:
         t, _ = self._cast(np.asarray(pos, float), self.dome, FAR)
         return np.where(t < FAR, t + self.rng.normal(0, 0.01, len(t)), FAR)
 
+    def walls(self, a, b, size: float = 0.0) -> int:
+        """Câte obiecte reci sunt pe linia dreaptă dintre două puncte; `size`: doar plăcile și pereții de cel puțin atâția metri pe două laturi."""
+        o, d = np.asarray(a, float), np.subtract(b, a).astype(float)
+        cold = (self.temp < 20.0) & (np.sort(self.half, 1)[:, 1] * 2 >= size)
+        po, pd = np.einsum("nij,nj->ni", self.r[cold], o - self.c[cold]), self.r[cold] @ d
+        with np.errstate(divide="ignore", invalid="ignore"):
+            p, q = (-self.half[cold] - po) / pd, (self.half[cold] - po) / pd
+        t0, t1 = np.nanmax(np.minimum(p, q), 1), np.nanmin(np.maximum(p, q), 1)
+        return int(((t0 <= t1) & (t1 > 0) & (t0 < 0.97)).sum())
+
     def listen(self, pos, yaw: float) -> tuple[float, float] | None:
         """(direcția sunetului în lume, raport semnal/zgomot dB), sau None dacă nu se aude nimic."""
         o = np.asarray(pos, float)
         d = self.source - o
         dist = float(np.linalg.norm(d))
         # fiecare obiect dintre robot și sursă atenuează; vocea și bătăile trec totuși prin moloz
-        hits = 0
-        for i in np.flatnonzero(self.temp < 20.0):
-            po, pd = self.r[i] @ (o - self.c[i]), self.r[i] @ d
-            with np.errstate(divide="ignore", invalid="ignore"):
-                a, b = (-self.half[i] - po) / pd, (self.half[i] - po) / pd
-            t0, t1 = np.nanmax(np.minimum(a, b)), np.nanmin(np.maximum(a, b))
-            hits += t0 <= t1 and t1 > 0 and t0 < 0.97
+        hits = self.walls(o, self.source)
         snr = 40.0 - 20 * math.log10(max(dist, 0.5)) - min(3.0 * hits, 15.0)
         if snr < 3.0:
             return None

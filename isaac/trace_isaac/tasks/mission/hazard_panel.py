@@ -63,11 +63,16 @@ class HazardPanel:
     def __init__(self):
         import omni.ui as ui  # noqa: PLC0415
 
-        self.drawing, self.provider = Drawing(), ui.ByteImageProvider()
+        self.drawing, self.provider, self.shown = Drawing(), ui.ByteImageProvider(), None
         self.window = ui.Window(TITLE, width=SIZE[0], height=SIZE[1] + 30)
         with self.window.frame:
             ui.ImageWithProvider(self.provider)
 
     def show(self, room: str, values, t: float):
+        now = (room, *(q.text(float(v)) for q, v in zip(HAZARDS, values)), *(round(200 * q.fill(float(v))) for q, v in zip(HAZARDS, values)),
+               t % 1.0 < 0.65 if any(q.level(float(v)) == 2 for q, v in zip(HAZARDS, values)) else 0)
+        if now == self.shown:  # nu s-a schimbat nimic din ce se vede
+            return
+        self.shown = now
         img = np.ascontiguousarray(self.drawing.render(room, values, t))
         self.provider.set_bytes_data(img.flatten().data, [img.shape[1], img.shape[0]])

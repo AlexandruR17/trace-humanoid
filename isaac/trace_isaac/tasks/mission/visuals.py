@@ -349,6 +349,9 @@ def box_uv(tri: np.ndarray, tile: float) -> np.ndarray:
     return (uv / tile).reshape(-1, 2)
 
 
+_FETCHED: dict[str, str] = {}  # texturile deja aduse: aceeași textură e cerută de zeci de materiale
+
+
 def texture_path(root: str, rel: str, local=None) -> str:
     """Calea unei texturi. O cale deja absolută (Isaac Lab le rescrie așa în modelele descărcate) rămâne neschimbată;
     una relativă la `root` e adusă pe disc cu `local`, iar dacă nu se poate rămâne adresa de pe server."""
@@ -358,8 +361,11 @@ def texture_path(root: str, rel: str, local=None) -> str:
     url = f"{root}/{rel}"
     if local is None:
         return url
+    if url in _FETCHED:
+        return _FETCHED[url]
     try:
-        return str(local(url)).replace("\\", "/")
+        _FETCHED[url] = str(local(url)).replace("\\", "/")
+        return _FETCHED[url]
     except Exception as e:  # noqa: BLE001
         print(f"[TRACE] textura {rel} nu s-a putut descărca ({type(e).__name__}); încerc direct de pe server")
         return url

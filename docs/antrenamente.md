@@ -1152,3 +1152,47 @@ cea implicită; cea luminoasă rămâne în meniu.
 
 Sigla (`sigla.svg`, semnul mic `emblema.svg`, `docs/sigla_trace.png` pentru prezentare) e desenată pentru proiect: cască de robot, unde radio, plăci
 căzute. Nu folosește stema STS, IGSU sau a României.
+
+### M24. Mai aproape de realitate și mai rapid
+
+**Replica mișcă podeaua.** Până acum se zguduia doar imaginea. Acum robotul și obiectele libere primesc accelerația podelei (vârf ~0.1 g, aproape 4 s), iar
+IMU-ul o simte. La avertizare și cât ține zguduitura, robotul își îndoaie genunchii. Cărămizile nu alunecă la 0.1 g: frecarea le ține pe loc.
+`--cutremur 2` dublează forța, `--cutremur 0` lasă doar efectul vizual.
+
+Verificat în MuJoCo cu traiectoriile calculate (reușite din 5 sau 10 încercări):
+
+| Accelerație | 0 | 0.8 m/s² | 1.2 m/s² | 1.6 m/s² | 2.0–2.2 m/s² |
+|---|---:|---:|---:|---:|---:|
+| Mers în patru labe | 10/10 | 10/10 | 10/10 | 10/10 | 10/10 |
+| Stat în picioare, fără pas de echilibru | 5/5 | 5/5 | 3/5 | 4/5 | 4/5 |
+
+De aici vârful ales, 1.0 m/s². Politica de mers nu a fost antrenată cu zguduituri; dacă robotul cade, intră ridicarea calculată.
+
+**Praful umple camera.** Ceață și particule care se ridică într-o secundă și se așază treptat, aceeași valoare pe care o folosesc senzorii. Se vede și prin
+camera robotului. `--fara_praf` îl oprește.
+
+**Legătura radio.** Fiecare placă dintre robot și centru slăbește semnalul (868 MHz, 7 dB pe placă). Pe semnal slab imaginile sar, iar comenzile se
+retrimit, cu cel mult 1 s întârziere. Drona devine releu: în camera 2, −100 dBm direct și −62 dBm prin dronă. Apare în antet și la Senzori.
+
+**Localizare proprie, opțională** (`--localizare proprie`): robotul merge după poziția calculată de el. Scanarea de acum se așază peste harta făcută din
+cele dinainte și corectează filtrul. Drumul misiunii, refăcut în afara Isaac cu alte erori ale senzorilor:
+
+| Eroarea encoderelor | Abatere finală fără pereți | Abatere finală cu pereți |
+|---|---:|---:|
+| 2 % | 0.50 m | 0.45 m |
+| 2 % | 0.55 m | 0.24 m |
+| 5 % | 1.30 m | 0.23 m |
+| 5 % | 1.39 m | 0.21 m |
+
+Abaterea cea mai mare pe drum rămâne 0.27–0.53 m. Într-o misiune completă, cu encodere deja bune, corecția nu a ajutat: 35 cm față de 31 cm. De aceea
+varianta implicită folosește în continuare poziția din simulare.
+
+**Optimizare**
+- Camera de adâncime și cea termică: 28 ms → 7 ms pe scanare, cu aceleași distanțe.
+- O singură citire de pe placa video la fiecare pas; se calculează doar observațiile rețelei active și nicio recompensă.
+- Calculele grele ale unei scanări se împart pe mai mulți pași.
+- Dacă misiunea merge cu peste 10 % mai lent decât timpul real, scade pe rând: 25 cadre/s, DLSS Performance, camera robotului la jumătate din cadre.
+  `--calitate maxima` oprește ajustarea.
+- La final se afișează cât durează un pas: cât Isaac și cât calculele misiunii.
+
+Durata misiunii a rămas 169 s (173 s cu localizare proprie), în afara Isaac, cu robot simplificat. **În Isaac: netestat.**

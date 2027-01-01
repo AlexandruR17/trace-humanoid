@@ -20,10 +20,10 @@ from sar.mechatronics.vibration import LEAD, SlabMonitor
 TOUCH = 40.0  # [N] de aici un corp al robotului stă pe sol
 ECHO_DT, CONE = 0.1, math.radians(12)  # [s] între două ecouri; jumătatea conului
 SLIP_HOLD, SLIP_FACTOR, DUST_FACTOR = 1.5, 0.7, 0.5  # [s] cât merge mai încet după o alunecare și cu cât
-DUST, DUST_TAU = 1.3, 4.0  # [1/m] praful ridicat de replică și [s] în cât se așază
+DUST, DUST_TAU, DUST_RISE = 1.3, 4.0, 1.0  # [1/m] praful ridicat de replică; [s] în cât se așază și în cât se ridică
 NEWS_GAP = 12.0  # [s] între două anunțuri de același fel
 COLUMNS = ("t", "baterie", "putere", "motor", "er_fuziune", "er_encodere", "ultrasunete", "camera", "fuziune", "vizibil", "gaz", "gaz_necalibrat",
-           "co", "radiatii", "talpa_st", "talpa_dr", "ruliu", "tangaj", "viteza", "raport", "frecare")
+           "co", "radiatii", "talpa_st", "talpa_dr", "ruliu", "tangaj", "viteza", "raport", "frecare", "semnal")
 
 
 class Onboard:
@@ -49,6 +49,9 @@ class Onboard:
         self.said: dict[str, float] = {}
         self.factor, self.energy, self.worst_error, self.hot = 1.0, 0.0, 0.0, 0.0
         self.extinction = CLEAR_AIR
+        self.signal = None  # [dBm] legătura radio, pusă de misiune
+        self.ground = np.zeros(3)  # [m/s²] accelerația podelei, cât ține replica
+        self.yaw = float(pose[2])
 
     # --- din misiune
     def _tell(self, key: str, text: str, sound: str = ""):
@@ -92,7 +95,7 @@ class Onboard:
         v = torch.cat([d.applied_torque.torch[0], d.joint_vel.torch[0], d.root_lin_vel_w.torch[0], d.root_ang_vel_w.torch[0],
                        d.projected_gravity_b.torch[0], self.contact.data.net_forces_w.torch[0].reshape(-1),
                        d.body_lin_vel_w.torch[0].reshape(-1)]).cpu().numpy().astype(float)
-        torque, rates, lin, ang, g = v[:n], v[n:2 * n], v[2 * n:2 * n + 3], v[2 * n + 3:2 * n + 6], v[2 * n + 6:2 * n + 9]
+        torque, rates, lin, g = v[:n], v[n:2 * n], v[2 * n:2 * n + 3], v[2 * n + 6:2 * n + 9]
         k = 2 * n + 9 + 3 * len(self.touch)
         force, body = v[2 * n + 9:k].reshape(-1, 3), v[k:].reshape(-1, 3)
         self.speed = float(np.hypot(*lin[:2]))
@@ -108,8 +111,10 @@ class Onboard:
         i = int(np.argmax(force[:, 2]))
         encoder = (lin - body[self.touch[i]])[:2] if force[i, 2] > TOUCH else None
         acc = np.zeros(3) if self.velocity is None else (lin - self.velocity) / dt
+        acc = acc + self.ground  # IMU-ul simte și podeaua care se mișcă cu robotul pe ea
         self.velocity, self.acc = lin, float(np.linalg.norm(acc + (0, 0, 9.81)))
-        self.where.step(dt, pose[:2], pose[2], acc[:2], ang[2], encoder)
+        rate, self.yaw = ((pose[2] - self.yaw + math.pi) % (2 * math.pi) - math.pi) / dt, pose[2]
+        self.where.step(dt, pose[:2], pose[2], acc[:2], rate, encoder)
         self.worst_error = max(self.worst_error, self.where.errors()["fuziune"])
         # motoarele și bateria
         heat = self.joints.step(torque, rates, dt)
@@ -119,7 +124,7 @@ class Onboard:
         if self.joints.thermal.t_w[top] > WARM:
             self._tell("cald", f"motor cald: {readable(self.joints.names[top]).lower()}, {self.joints.thermal.t_w[top]:.0f} °C", "r_cald")
         # praful și distanța din față
-        dust = 0.0 if self.dust_from is None or not inside else DUST * math.exp(-max(self.t - self.dust_from - 2.0, 0.0) / DUST_TAU)
+        dust = 0.0 if self.dust_from is None or not inside else DUST * min((self.t - self.dust_from) / DUST_RISE, 1.0) * math.exp(-max(self.t - self.dust_from - 2.0, 0.0) / DUST_TAU)
         self.extinction = CLEAR_AIR + dust
         if self.t - self.t_echo >= ECHO_DT - 1e-6:
             self.t_echo = self.t
@@ -165,7 +170,7 @@ class Onboard:
         e, j, r, gas = self.where.errors(), self.joints, self.range, self.detector.gas
         num = (self.t, j.battery.soc * 100, j.power, j.thermal.t_w[j.hottest], e["fuziune"], e["encodere"], r.ultrasonic, r.camera, r.fused,
                r.valid * 100, gas.lie, gas.lie_raw, self.detector.value[1], self.detector.value[2], self.feet[0][0].load, self.feet[1][0].load,
-               *self.tilt, self.speed, self.slab.ratio if self.slab else None, max(f[0].grip for f in self.feet))
+               *self.tilt, self.speed, self.slab.ratio if self.slab else None, max(f[0].grip for f in self.feet), self.signal)
         return [None if q is None else round(float(q), 3) for q in num]
 
     def state(self, t: float) -> dict:

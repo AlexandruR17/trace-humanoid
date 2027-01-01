@@ -66,6 +66,9 @@ const e=B.loc.erori;put('loc',`<div class="num">${fmt(e.fuziune*100,0)}<small>cm
 plot('cpower',['putere'],{label:'Puterea electrică în timp',series:['Putere'],unit:'W',d:0,clock:1,h:200});
 plot('cloc',['er_fuziune','er_encodere'],{label:'Abaterea poziției în timp',series:['Filtru Kalman','Doar encodere'],unit:'m',d:2,clock:1,h:200})}
 
+// --- Legătura radio
+const VIA={direct:'direct',drona:'prin dronă'};
+const linkChip=()=>{const r=S.radio;return r?chip(LEVEL[r.nivel],`${['Activă','Slabă','Foarte slabă'][r.nivel]}, ${VIA[r.prin]}`):chip('good','Activă')};
 // --- Senzori
 let chosen='gaz',pick=0;
 const on=['good','Activ'],SENS=[
@@ -80,6 +83,7 @@ const on=['good','Activ'],SENS=[
 ['imu','IMU','trunchi',B=>[on,fmt(B.atitudine.ruliu,0)+'° / '+fmt(B.atitudine.tangaj,0)+'°']],
 ['imu','Encodere','23 de articulații',B=>[on,fmt(H.at(-1)?.[COL.indexOf('viteza')],2)+' m/s']],
 ['motor','Curent și temperatură motoare','23 de motoare',B=>{const t=Math.max(...B.motoare.map(m=>m.t));return[t<70?on:['warn','Cald'],fmt(t,0)+' °C']}],
+['radio','Legătura radio','868 MHz',B=>S.radio?[[LEVEL[S.radio.nivel],['Activă','Slabă','Foarte slabă'][S.radio.nivel]],fmt(S.radio.dbm,0)+' dBm']:[['off','Fără date'],'']],
 ['placa','Accelerometru pe placă','în pachetul lăsat',B=>!B.placa?[['off','Încă nelăsat'],'']:B.placa.raport>10?[['bad','Alarmă'],'']:[on,'200 Hz']]];
 const INFO={gaz:['Gaz metan: de la aer la procente','Senzorul MQ-4 își schimbă rezistența când apare metan. Circuitul o transformă în tensiune, apoi în cod numeric, iar calibrarea în procente din limita de explozie (LIE).','<div class="chain" id="chain"></div><h3>Cu și fără calibrare</h3><div id="g1"></div>'],
 co:['Monoxid de carbon','Peste 20 ppm robotul anunță atenție, peste 100 ppm pericol.','<div id="g1"></div>'],rad:['Radiații','Peste 1 µSv/h robotul anunță atenție, peste 100 µSv/h pericol.','<div id="g1"></div>'],
@@ -88,6 +92,7 @@ img:['Camerele de pe cap','Camera termică găsește sursele calde, iar cea de a
 talpi:['Forța din tălpi','Patru celule pe talpă dau forța și centrul de presiune. Dacă o talpă încărcată se mișcă, robotul alunecă și încetinește.','<div id="g1"></div><h3>Cât din aderență folosește</h3><p class="muted">Forța orizontală împărțită la cea verticală. Când trece de coeficientul de frecare, talpa alunecă.</p><div id="g2"></div>'],
 imu:['IMU și encodere, împreună','IMU-ul prezice mișcarea, iar encoderele o corectează la fiecare pas. Filtrul Kalman află singur și deriva giroscopului.','<div id="g1"></div><h3>Înclinarea corpului</h3><div id="g2"></div>'],
 motor:['Motoarele','Din curent se calculează căldura și temperatura bobinajului. Peste 70 °C robotul anunță, peste 90 °C reduce efortul.','<div id="g1"></div><p style="margin-top:12px"><a class="button" href="#robot">Vezi toate motoarele</a></p>'],
+radio:['Legătura radio prin beton','Fiecare placă dintre robot și centru slăbește semnalul. Când drona stă deasupra blocului, robotul poate transmite prin ea.','<div id="rfacts"></div><h3>Puterea semnalului</h3><div id="g1"></div>'],
 placa:['Accelerometrul lăsat pe placă','Rămâne în pachetul de lângă victimă. Simte unda slabă de dinaintea zguduiturii și măsoară frecvența proprie a clădirii: dacă scade după replică, structura a slăbit.','<div id="pfacts"></div><h3>Vibrația plăcii, ultimele 3 s</h3><div id="g1"></div><h3>Raportul care declanșează alarma (graficul se oprește la 30)</h3><div id="g2"></div><h3>Spectrul vibrației</h3><div id="g3"></div>']};
 const SENSORS='<h1>Senzori</h1><p class="muted" id="ssum"></p><div id="sens"><div id="list"></div><section class="panel" id="detail"></section></div>';
 function openSensor(k,i=SENS.findIndex(q=>q[0]===k)){chosen=k;pick=i;const[a,b,c]=INFO[k];$('detail').innerHTML=`<h2>${a}</h2><p class="muted">${b}</p>${c}`;pSenzori(true)}
@@ -103,6 +108,8 @@ if(chosen==='dist'){put('dfacts',facts({'Timpul ecoului':d.ecou==null?'fără ec
 plot('g1',['ultrasunete','camera','fuziune'],{label:'Distanța până la obstacol',series:['Ultrasunete','Cameră','Combinat'],unit:'m',d:2,clock:1,last:40});plot('g2',['vizibil'],{label:'Pixeli valizi',series:['Vizibil'],unit:'%',d:0,clock:1,h:130,min:0,max:100})}
 if(chosen==='talpi'){plot('g1',['talpa_st','talpa_dr'],{label:'Forța pe fiecare talpă',series:['Stânga','Dreapta'],unit:'N',d:0,clock:1,last:10});plot('g2',['frecare'],{label:'Aderența folosită',series:['Aderență'],d:2,clock:1,h:150})}
 if(chosen==='imu'){plot('g1',['er_fuziune','er_encodere'],{label:'Abaterea poziției',series:['Filtru Kalman','Doar encodere'],unit:'m',d:2,clock:1});plot('g2',['ruliu','tangaj'],{label:'Înclinarea corpului',series:['Ruliu','Tangaj'],unit:'°',d:0,clock:1})}
+if(chosen==='radio'&&S.radio){const r=S.radio;put('rfacts',facts({'Drumul folosit':r.prin==='drona'?'robot, dronă, centru':'robot, centru','Semnal direct':fmt(r.direct,0)+' dBm','Semnal prin dronă':r.releu==null?'drona nu e pe poziție':fmt(r.releu,0)+' dBm','Pachete pierdute':fmt(r.pierdute,0)+' %','Ultima imagine':fmt(r.vechime,1)+' s în urmă'}));
+plot('g1',['semnal'],{label:'Puterea semnalului',series:['Semnal'],unit:'dBm',d:0,clock:1,h:240,min:-120,max:0,marks:[{v:-78,name:'slab'},{v:-88,name:'jumătate pierdut'}]})}
 if(chosen==='motor')plot('g1',['motor'],{label:'Temperatura celui mai cald motor',series:['Temperatură'],unit:'°C',d:0,clock:1,h:260,marks:[{v:70,name:'anunță'},{v:90,name:'reduce efortul'}]});
 if(chosen==='placa'){if(!p){put('pfacts','<p class="none">Robotul îl lasă lângă prima victimă. Graficele apar după aceea.</p>');return}
 put('pfacts',facts({'Frecvența proprie acum':p.dupa||p.inainte?fmt(p.dupa||p.inainte,2)+' Hz':'se măsoară','Înainte de replică':p.dupa?fmt(p.inainte,2)+' Hz':'–','Rigiditate pierdută':p.dupa?fmt((1-(p.dupa/p.inainte)**2)*100,0)+' %':'–','Avertizare înainte de zguduitură':p.avans?fmt(p.avans,1)+' s':'–'}));
@@ -122,7 +129,7 @@ const PICS=`<h1>Imagini</h1><p class="muted" id="isum">Aștept imaginile de la r
 <section class="panel w12"><h2>Fotografii făcute de robot</h2><div class="photos" id="photos"></div></section></div>`;
 const ramp=(A,v)=>{const q=v/255*(A.length-1),i=Math.min(q|0,A.length-2),f=q-i;return A[i].map((a,k)=>a+(A[i+1][k]-a)*f)};
 function paint(id,b64,w,h,A,zero){const c=$(id);if(c.width!==w||c.height!==h){c.width=w;c.height=h}const s=atob(b64),x=c.getContext('2d'),im=x.createImageData(w,h);for(let i=0;i<w*h;i++){const v=s.charCodeAt(i),r=zero&&!v?[8,11,15]:ramp(A,v);im.data.set([r[0],r[1],r[2],255],i*4)}x.putImageData(im,0,0)}
-async function frames(){if(page==='imagini')try{const f=await(await fetch('/cadre')).json();if(f.w){paint('cterm',f.termic,f.w,f.h,IRON);paint('cdep',f.adancime,f.w,f.h,[[20,40,61],[51,140,237],[234,244,255]],true);$('t0').textContent=fmt(f.rece,0)+' °C';$('t1').textContent=fmt(f.cald,0)+' °C';put('isum','Ce vede robotul acum. În praf, camera de adâncime pierde pixeli (negru).')}}catch(e){}setTimeout(frames,500)}
+async function frames(){if(page==='imagini')try{const f=await(await fetch('/cadre')).json();if(f.w){paint('cterm',f.termic,f.w,f.h,IRON);paint('cdep',f.adancime,f.w,f.h,[[20,40,61],[51,140,237],[234,244,255]],true);$('t0').textContent=fmt(f.rece,0)+' °C';$('t1').textContent=fmt(f.cald,0)+' °C';put('isum',S.radio&&S.radio.vechime>1.5?`Semnal slab: imaginea e de acum ${fmt(S.radio.vechime,0)} s. Robotul continuă singur.`:'Ce vede robotul acum. În praf, camera de adâncime pierde pixeli (negru).')}}catch(e){}setTimeout(frames,500)}
 let shown=0;function pImagini(){if(FOTO.length===shown&&shown)return;if(!FOTO.length){put('photos','<p class="none">Robotul face câte o poză la intrarea în fiecare zonă și la fiecare victimă.</p>');return}if(!shown)$('photos').replaceChildren();
 for(;shown<FOTO.length;shown++){const k=shown,f=document.createElement('figure'),i=new Image(),c=document.createElement('figcaption');let tries=0;i.alt=FOTO[k].text;i.onerror=()=>{if(tries++<20)setTimeout(()=>i.src=`/foto/${k}?${tries}`,1000)};i.src='/foto/'+k;c.textContent=`${clock(FOTO[k].t)} – ${FOTO[k].text}`;f.append(i,c);$('photos').append(f)}}
 
@@ -145,7 +152,7 @@ $('csv').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjec
 $('p-raport').innerHTML=REPORT;
 const PAGES={misiune:pMisiune,harta:()=>{},jurnal:pJurnal,robot:pRobot,senzori:pSenzori,imagini:pImagini,raport:pRaport};
 function route(){page=location.hash.slice(1);if(!PAGES[page])page='misiune';for(const k in PAGES)$('p-'+k).hidden=k!==page;document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+page?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
-const slot=$('p-'+page).querySelector('[data-slot]');if(slot)slot.append($('map'));for(const t of document.querySelectorAll('.tag'))$('map').append(t);last=0;refresh()}
+const slot=$('p-'+page).querySelector('[data-slot]');if(slot||!$('map').closest('[data-slot]'))(slot||document.querySelector('[data-slot]')).append($('map'));for(const t of document.querySelectorAll('.tag'))$('map').append(t);last=0;refresh()}
 addEventListener('hashchange',route);
 function refresh(){bar();const slow=performance.now()-last>480;if(slow)last=performance.now();try{PAGES[page](slow)}catch(e){console.error(e)}}
 addEventListener('resize',()=>{last=0;refresh()});
@@ -153,7 +160,7 @@ let ended=false;
 async function poll(){let more=false;try{const r=await fetch(`/stare?p=${n}&l=${nlog}&h=${H.length}`),j=await r.json();fail=0;
 addPoints(j.de_la,j.puncte);more=n<j.total;if(j.jurnal_de_la!==nlog){nlog=0;LOG=[];$('log').replaceChildren()}for(const e of j.jurnal){const li=document.createElement('li'),a=document.createElement('span'),b=document.createElement('div');a.textContent=clock(e.t);b.textContent=say(e.m);e.k=kind(e.m);e.i=LOG.push(e);li.className=KINDS[e.k][0];li.title=KINDS[e.k][1];li.append(a,b);$('log').prepend(li);nlog++}
 if((j.istoric_de_la??0)!==H.length)H=[];H.push(...(j.istoric||[]));COL=j.coloane||[];if((j.foto||[]).length<FOTO.length){shown=0;far=-99;$('photos').replaceChildren()}FOTO=j.foto||[];hasReport=j.raport;
-S=j.stare;if(S.t!=null)$('start').hidden=true;$('count').textContent=n?`${n.toLocaleString('ro-RO')} puncte scanate`:'Aștept primele puncte';refresh();if(S.rezultat&&!ended){ended=true;mode('whole');location.hash='raport'}if(!S.rezultat)ended=false}catch(e){fail++}$('off').hidden=fail<8;put('link',fail<8?chip('good','Activă'):chip('bad','Întreruptă'));setTimeout(poll,more?30:200)}
+S=j.stare;if(S.t!=null)$('start').hidden=true;$('count').textContent=n?`${n.toLocaleString('ro-RO')} puncte scanate`:'Aștept primele puncte';refresh();if(S.rezultat&&!ended){ended=true;mode('whole');location.hash='raport'}if(!S.rezultat)ended=false}catch(e){fail++}$('off').hidden=fail<8;put('link',fail<8?linkChip():chip('bad','Întreruptă'));setTimeout(poll,more?30:200)}
 
 // --- comenzi
 const send=o=>fetch('/comanda',{method:'POST',body:JSON.stringify(o)}).catch(()=>{});

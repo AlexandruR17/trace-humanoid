@@ -67,7 +67,13 @@ class RobotView:
         self.window.viewport_api.camera_path = CAMERA
         self.window.viewport_api.resolution = size
         self.aspect = size[0] / size[1]
-        self.marks = self.layer = None
+        self.marks = self.layer = self.dust = None
+        self.alpha, self.n, self.every, self.live, self.keep = 0, 0, 1, True, 0
+        try:  # vălul de praf de pe obiectiv; desenat înaintea chenarelor, deci sub ele
+            with self.window.get_frame("trace.praf"):
+                self.dust = ui.Rectangle(style={"background_color": 0x00000000}, visible=False)
+        except Exception as e:  # noqa: BLE001
+            print(f"[TRACE] vălul de praf din camera robotului nu e disponibil ({type(e).__name__}: {e})")
         if thermal:
             from .marks import MarkLayer, Marks  # noqa: PLC0415
 
@@ -108,8 +114,26 @@ class RobotView:
         except Exception as e:  # noqa: BLE001
             print(f"[TRACE] fereastra „{TITLE}” nu s-a putut lipi în dreapta ({type(e).__name__}: {e}); trage-o cu mouse-ul")
 
+    def veil(self, a: float):
+        """Cât din imagine acoperă praful, 0…1."""
+        alpha = int(round(255 * min(max(a, 0.0), 0.9) / 4)) * 4
+        if self.dust is None or alpha == self.alpha:
+            return
+        self.alpha = alpha
+        self.dust.visible = alpha > 0
+        self.dust.set_style({"background_color": alpha << 24 | 0x5C6D7A})  # AABBGGRR: bej închis
+
+    def _pace(self):
+        """Cu `every` = 2 fereastra se redesenează la jumătate din cadre, ca placa video să țină pasul; pozele o țin pornită."""
+        self.n, self.keep = self.n + 1, max(self.keep - 1, 0)
+        live = self.every == 1 or self.keep > 0 or self.n // 2 % self.every == 0
+        if live != self.live:
+            self.live = live
+            self.window.viewport_api.updates_enabled = live
+
     def update(self, pos, yaw: float):
         """Mută camera; o netezire scurtă scoate tremuratul de la fiecare pas."""
+        self._pace()
         pos, d = np.asarray(pos, float), np.array([math.cos(yaw), math.sin(yaw)])
         if self.pos is None or np.linalg.norm(pos - self.pos) > 1.0:
             self.pos, self.dir = pos, d
@@ -122,6 +146,8 @@ class RobotView:
         """Salvează ce se vede în fereastra camerei; fișierul apare după câteva cadre."""
         from omni.kit.viewport.utility import capture_viewport_to_file  # noqa: PLC0415
 
+        self.keep = 50
+        self._pace()
         capture_viewport_to_file(self.window.viewport_api, path.replace("\\", "/"))
 
     def show_thermal(self, img: np.ndarray):
@@ -130,12 +156,15 @@ class RobotView:
         rgba = np.ascontiguousarray(np.repeat(np.repeat(self._lut[img], 5, 0), 5, 1))
         self.provider.set_bytes_data(rgba.flatten().data, [rgba.shape[1], rgba.shape[0]])
 
-    def mark(self, tracks: list[dict], frame: dict, more=()):
+    def mark(self, tracks: list[dict], frame: dict, more=(), place=None):
         """Chenar în jurul surselor calde și al obstacolelor de pe jos (`more`) pe care robotul le vede acum."""
         if self.layer is None:
             return
         try:
-            self.layer.draw(self.matrix, [*more, *self.marks.update(tracks, frame)], self.aspect)
+            marks = [*more, *self.marks.update(tracks, frame)]
+            if place is not None:  # robotul le are pe harta lui; camera e în locul adevărat
+                marks = [(text, place(p)) for text, p in marks]
+            self.layer.draw(self.matrix, marks, self.aspect)
         except Exception as e:  # noqa: BLE001  (desenul nu trebuie să oprească misiunea)
             self.layer = None
             print(f"[TRACE] chenarul victimei s-a oprit ({type(e).__name__}: {e})")

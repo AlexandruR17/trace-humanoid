@@ -93,8 +93,14 @@ class ThermalCamera:
     def render(self, semantic: np.ndarray, depth: np.ndarray, id_to_class: dict,
                instance: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
         """Returnează (temperaturi aparente °C la rezoluția senzorului, imagine uint8)."""
+        return self._image(self.temperature_field(semantic, id_to_class, instance), depth)
+
+    def render_field(self, surface: np.ndarray, depth: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """La fel, când temperatura fiecărui pixel e deja știută."""
+        return self._image(surface + self.rng.normal(0, self.cfg.spatial_noise, surface.shape), depth)
+
+    def _image(self, t_obj: np.ndarray, depth: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         c = self.cfg
-        t_obj = self.temperature_field(semantic, id_to_class, instance)
         d = np.nan_to_num(depth, nan=50.0, posinf=50.0)
         tau = np.exp(-c.dust_extinction * d)
         t_app = tau * t_obj + (1 - tau) * c.air_temp

@@ -83,6 +83,16 @@ class Localization:
         if np.linalg.norm(self.s[2:4]) < 0.05 and abs(gyro - self.s[5]) < 0.015:
             self._still(gyro)
 
+    def correct(self, pose, cov):
+        """O poziție găsită din altă parte (pereții scanați): (x, y, direcția) și covarianța ei."""
+        # encoderele greșesc și sistematic (talpa se rostogolește), nu doar cu zgomot: filtrul trebuie să lase loc corecției
+        self.P += np.diag([0.03**2, 0.03**2, 0, 0, 0.006**2, 0])
+        H = np.zeros((3, 6))
+        H[0, 0] = H[1, 1] = H[2, 4] = 1
+        e = np.asarray(pose, float) - self.s[[0, 1, 4]]
+        e[2] = (e[2] + math.pi) % (2 * math.pi) - math.pi
+        self._fix(H, e, np.asarray(cov, float))
+
     def errors(self) -> dict[str, float]:
         """Abaterea față de poziția reală [m]."""
         return {k: float(np.linalg.norm(p[:2] - self.true)) for k, p in (("imu", self.imu), ("encodere", self.enc), ("fuziune", self.s))}

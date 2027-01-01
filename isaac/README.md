@@ -147,6 +147,10 @@ mutat. Pentru comparație, `--fara_obstacole` oprește ocolirea.
 
 După raport, salvatorii intră, le pun victimelor mască de oxigen și folie termică, iar misiunea se încheie.
 
+Replica mișcă și podeaua: `--cutremur 2` dublează forța, `--cutremur 0` lasă doar imaginea zguduită; `--fara_praf` oprește praful.
+`--localizare proprie`: robotul merge după poziția calculată de el (IMU, encodere, pereții scanați), nu după cea din simulare.
+Dacă placa video nu ține pasul, detaliile scad singure; `--calitate maxima` oprește asta.
+
 Robotul merge implicit în ritm rapid (~3 min cu tot cu salvatorii); `--ritm sigur` readuce vitezele dinainte.
 
 Pentru teste rapide există și scena simplă `TRACE-G1-Mission-Corridor` (`building.py`), cu opțiunea `--scene coridor`.
